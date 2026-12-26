@@ -87,7 +87,17 @@ window.Book = (() => {
     if (s.cap != document.activeElement && s.cap.textContent != (caps[k] || '')) s.cap.textContent = caps[k] || '';
   }
   // On one page, or a short book, the photo sits under the list, where there is room to write.
-  const place = s => (one || H < 470 ? s.list : s.L.el).append(s.pola);
+  // Elsewhere each page drops it somewhere of its own on the left, always the same for that page, clear of the words above and the score below.
+  function place(s) {
+    const listed = one || H < 470, luck = n => { const x = sin((s.day * 10 + s.page + 2) * n) * 1e4; return x - Math.floor(x); }, st = s.pola.style;
+    (listed ? s.list : s.L.el).append(s.pola);
+    const deg = luck(12.9898) * 14 - 7, a = abs(deg) * PI / 180, pw = clamp(min(W * .46, H * .4), 130, 250), ph = pw + 89; // as sized in book.css
+    st.setProperty('--tilt', (listed ? deg / 2 : deg).toFixed(2) + 'deg');
+    if (listed) { st.left = st.top = ''; return; }
+    const bw = (pw * cos(a) + ph * sin(a)) / 2, bh = (ph * cos(a) + pw * sin(a)) / 2, y = mix(126 + bh, H - 12 - bh, luck(78.233)), foot = H - y - bh;
+    const edge = foot > 150 ? 14 : foot > 100 ? 106 : foot > 42 ? 208 : 256, right = W - 12 - bw; // the score card's steps
+    st.left = mix(min(edge + bw, right), right, luck(37.719)) - pw / 2 + 'px'; st.top = y - ph / 2 + 'px';
+  }
   let near = []; // the photos a page away, loaded early so they are there while the page turns
   function warm() {
     near = [-1, 1].map(n => { let d = cur.day, p = cur.page + n; if (p > END) { d++; p = 0; } const src = p >= 0 && Store.DAYS[d] && Store.photo(Store.state(d).pics[key(p)]), i = new Image(); if (src) i.src = src; return i; });
@@ -132,7 +142,7 @@ window.Book = (() => {
     s.el.style.setProperty('--i', c.ink); s.el.style.setProperty('--v', c.veil);
     if (p == END) s.list.innerHTML = Store.SECTIONS.map(x => `<p class="line"><span>${x.name}</span><span></span></p>`).join('') + `<div class="ends"><button class="pill" data-go="day"${d == Store.DAYS.length - 1 ? ' disabled' : ''}>Next day</button><button class="pill ghost" data-go="close">Close the book</button></div>`;
     else s.list.innerHTML = '<button class="add">Add a line</button>';
-    place(s); s.pola.style.setProperty('--tilt', (p * 5 % 7 - 3) * .9 + 'deg');
+    place(s);
     s.el.hidden = false; s.list.scrollTop = 0;
     sync(s); s.p = s.to; tint(s);
   }
@@ -319,7 +329,7 @@ window.Book = (() => {
     leaf.style.visibility = cast.style.visibility = 'hidden';
     cov = page < 0 ? 0 : 1; cur.el.inert = page < 0; front.inert = page >= 0;
     if (stale) { stale = false; if (cur.day == day) sync(cur); }
-    dirty = true; pose(); warm();
+    dirty = true; pose(); warm(); App.wake(); // with motion off nothing else asks for the new page's picture
     if (first && !want) endIntro();
     if (!first && shown && document.activeElement != date) (page < 0 ? front : cur.h1).focus({ preventScroll: true });
     pump();
