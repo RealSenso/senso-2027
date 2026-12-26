@@ -23,7 +23,7 @@ window.Pages = (() => {
   function goals_draw(el, change) {
     const done = Store.goals(), box = el.querySelector('#gl');
     if (change) { for (const c of box.querySelectorAll('input')) c.checked = !!done[c.dataset.g]; return; }
-    box.innerHTML = GOALS.map(([a, g, step], n) => area && a != area ? '' : `<label class="row"><input type="checkbox" data-g="${n}"${done[n] ? ' checked' : ''}>${TICK}<span class="tx"><b>${esc(g)}</b><small>${AREA[a]}${step ? ', a step' : ''}</small></span></label>`).join('');
+    box.innerHTML = GOALS.map(([a, g], n) => area && a != area ? '' : `<label class="row"><input type="checkbox" data-g="${n}"${done[n] ? ' checked' : ''}>${TICK}<span class="tx"><b>${esc(g)}</b><small>${AREA[a]}</small></span></label>`).join('');
   }
 
   /* ---- lists ---- */
