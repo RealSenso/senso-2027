@@ -2,7 +2,7 @@
 window.Pages = (() => {
   const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const TICK = `<svg class="ck" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="9.5"/><circle class="sun" cx="11" cy="11" r="4.6"/><g>${[0, 45, 90, 135, 180, 225, 270, 315].map(a => `<path d="M11 4.4V3" transform="rotate(${a} 11 11)"/>`).join('')}</g></svg>`;
-  const AREA = { A: 'Academic', Y: 'YouTube', I: 'Instagram', S: 'Sport' };
+  const AREA = { A: 'Study', S: 'Sport', I: 'Instagram', H: 'Habits', L: 'Life' };
   /* a page that redraws only while it is on screen */
   function page(build, draw, kind) {
     let el, off;
@@ -16,14 +16,14 @@ window.Pages = (() => {
   /* ---- goals ---- */
   let area = '';
   const goals = page(el => {
-    el.innerHTML = `<div class="sheet"><h1>Goals for <i>2027</i></h1><div class="chips" role="group" aria-label="Show">${[['', 'All'], ...Object.entries(AREA)].map(([k, n]) => `<button class="chip" data-k="${k}" aria-pressed="${!k}">${n}</button>`).join('')}</div><div id="gl"></div></div>`;
+    el.innerHTML = `<div class="sheet"><h1>52 goals for <i>2027</i></h1><p class="say">Everything works out when you decide it does.<br>Discipline hurts today. Comfort hurts forever.</p><div class="chips" role="group" aria-label="Show">${[['', 'All'], ...Object.entries(AREA)].map(([k, n]) => `<button class="chip" data-k="${k}" aria-pressed="${!k}">${n}</button>`).join('')}</div><div id="gl"></div></div>`;
     el.querySelector('.chips').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; area = b.dataset.k; for (const x of b.parentNode.children) x.setAttribute('aria-pressed', x == b); goals_draw(el); });
     el.querySelector('#gl').addEventListener('change', e => Store.setGoal(+e.target.dataset.g, e.target.checked));
   }, goals_draw, 'goals');
   function goals_draw(el, change) {
     const done = Store.goals(), box = el.querySelector('#gl');
     if (change) { for (const c of box.querySelectorAll('input')) c.checked = !!done[c.dataset.g]; return; }
-    box.innerHTML = GOALS.map(([a, g], n) => area && a != area ? '' : `<label class="row"><input type="checkbox" data-g="${n}"${done[n] ? ' checked' : ''}>${TICK}<span class="tx"><b>${esc(g)}</b><small>${AREA[a]}</small></span></label>`).join('');
+    box.innerHTML = GOALS.map(([a, g, step], n) => area && a != area ? '' : `<label class="row"><input type="checkbox" data-g="${n}"${done[n] ? ' checked' : ''}>${TICK}<span class="tx"><b>${esc(g)}</b><small>${AREA[a]}${step ? ', a step' : ''}</small></span></label>`).join('');
   }
 
   /* ---- lists ---- */
