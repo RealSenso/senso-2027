@@ -2,7 +2,7 @@
 window.Pages = (() => {
   const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const TICK = `<svg class="ck" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="9.5"/><circle class="sun" cx="11" cy="11" r="4.6"/><g>${[0, 45, 90, 135, 180, 225, 270, 315].map(a => `<path d="M11 4.4V3" transform="rotate(${a} 11 11)"/>`).join('')}</g></svg>`;
-  const AREA = { A: 'Study', S: 'Sport', I: 'Content', H: 'Habits', L: 'Life' };
+  const AREA = { A: 'Study', S: 'Sport', I: 'Content', H: 'Habits', L: 'Life', F: 'Fun' };
   /* a page that redraws only while it is on screen */
   function page(build, draw, kind) {
     let el, off;

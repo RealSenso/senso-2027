@@ -38,11 +38,18 @@ const GOALS = [
   ["L", "Save someone from dying."],
   ["L", "Go on a solo trip."],
   ["L", "Buy good clothes."],
-  ["L", "Finish a Himalayan trek."],
+  ["L", "Finish a trek."],
   ["L", "Take the family on a trip."],
   ["L", "Speak on stage to 100 people."],
   ["L", "Learn to cook ten proper meals."],
-  ["L", "Play one full song on an instrument."],
+  ["L", "Play one full song on guitar."],
   ["L", "Volunteer for 50 hours."],
-  ["L", "Make one friend for life."]
+  ["L", "Make one friend for life."],
+  ["F", "Watch every Studio Ghibli film in Japanese."],
+  ["F", "Solve a Rubik’s cube in under a minute."],
+  ["F", "Fill a whole sketchbook."],
+  ["F", "Shoot and edit a short film."],
+  ["F", "Build a silly gadget just for fun."],
+  ["F", "Reach a 1,500 rating in chess."],
+  ["F", "Explore 20 new places in Bangalore."]
 ];
