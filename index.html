@@ -1,17 +1,17 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Senso 2027</title>
-<meta name="claude:search" content="A personal planner that is a 3D hardcover book lying on a table. Each day is a chapter whose pages turn from dawn to night, each with its own planet, star or black hole made of particles, a checklist, and a polaroid for a photo and a few lines. Ticking tasks gathers the dust into solid worlds. A dashboard pulls the book apart into floating pages with stats, and there is a year of twelve ridges, weekly goals, a playbook and custom lists. Also: day planner, habit tracker, photo diary, checklist, almanac.">
+<meta name="claude:search" content="A personal planner that is a 3D hardcover book lying on a table. Each day is a chapter whose pages turn from dawn to night, each with its own planet, star or black hole made of particles, a checklist, and a polaroid for a photo and a few lines. Ticking tasks gathers the dust into solid worlds. A dashboard pulls the book apart into floating pages with stats, and there is a year of twelve ridges, yearly goals, custom lists and a LeetCode picker that works through every pattern. Also: day planner, habit tracker, photo diary, checklist, almanac.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Newsreader:wght@400..500&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/base.css"><link rel="stylesheet" href="css/book.css"><link rel="stylesheet" href="css/dashboard.css"><link rel="stylesheet" href="css/year.css">
 </head><body data-v="today">
 <header id="top"><button id="brand" aria-label="Senso 2027, to the cover"><svg viewBox="0 0 40 24" aria-hidden="true"><path d="M9 18a11 11 0 0 1 22 0z" fill="currentColor"/><path d="M2 21h36M20 1v3M8 5l2 3M32 5l-2 3M2 13l3 1M38 13l-3 1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></svg>Senso 2027</button>
-<nav aria-label="Pages"><button data-v="today">Today</button><button data-v="dashboard">Dashboard</button><button data-v="year">Year</button><button data-v="goals">Goals</button><button data-v="playbook">Playbook</button><button data-v="lists">Lists</button></nav></header>
-<main id="v-today"></main><main id="v-dashboard" hidden></main><main id="v-year" hidden></main><main id="v-goals" hidden></main><main id="v-playbook" hidden></main><main id="v-lists" hidden></main>
+<nav aria-label="Pages"><button data-v="today">Today</button><button data-v="dashboard">Dashboard</button><button data-v="year">Year</button><button data-v="goals">Goals</button><button data-v="lists">Lists</button></nav></header>
+<main id="v-today"></main><main id="v-dashboard" hidden></main><main id="v-year" hidden></main><main id="v-goals" hidden></main><main id="v-lists" hidden></main>
 <p id="load" role="status">Opening your year…</p>
 <div id="toast" role="status"><span></span><button>Undo</button></div>
 <canvas id="sky" width="0" height="0" aria-hidden="true"></canvas><canvas id="dust" width="0" height="0" aria-hidden="true"></canvas>
-<script src="js/content.js"></script><script src="js/scenes.js"></script><script src="js/store.js"></script><script src="js/book.js"></script><script src="js/dashboard.js"></script><script src="js/year.js"></script><script src="js/pages.js"></script><script src="js/app.js"></script>
+<script src="js/content.js"></script><script src="js/scenes.js"></script><script src="js/picker.js"></script><script src="js/store.js"></script><script src="js/book.js"></script><script src="js/dashboard.js"></script><script src="js/year.js"></script><script src="js/pages.js"></script><script src="js/app.js"></script>
 </body></html>

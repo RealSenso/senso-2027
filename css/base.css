@@ -43,10 +43,7 @@ h1,h2,h3{font-family:var(--serif);font-weight:400;line-height:1;margin:0;letter-
 .sheet>h1{font-size:clamp(42px,7vw,84px)}
 .sheet .chips{margin:22px 0}.sheet .chip[aria-pressed=true],.sheet .pill{background:#f4effa;color:#1a1530}
 #gl{columns:2 330px;column-gap:56px}#gl .row{break-inside:avoid}
-#gl .wk{width:62px;flex:none;color:#cfc6de;font-size:15px}#gl small{display:block;margin:0;font-size:15px}
-#gl .cur{background:rgba(255,255,255,.14);margin-inline:-12px;padding-inline:12px;border-radius:6px}
-#pb{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:38px 60px;margin-top:30px}
-#pb h2{font-size:32px;margin-bottom:12px}#pb p{margin:0;padding:9px 0;border-top:1px solid rgba(255,255,255,.2)}
+#gl small{display:block;margin:0;font-size:15px}
 .sheet ::placeholder{color:inherit;opacity:.82}
 #newl{display:flex;gap:10px;flex-wrap:wrap;margin:22px 0 32px;max-width:560px}
 #newl input,.additem input{flex:1 1 180px;height:46px;border:0;border-bottom:1.5px solid;border-radius:0;background:none;font-size:18px;outline-offset:4px}

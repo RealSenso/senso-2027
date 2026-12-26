@@ -2,13 +2,14 @@
 globalThis.Store = (() => {
   const SECTIONS = [['m', 'Morning'], ['r', 'Research'], ['l', 'LeetCode'], ['s', 'Study'], ['e', 'Evening'], ['c', 'Content'], ['v', 'Spaced review'], ['h', 'Habits'], ['y', 'Yours']].map(([k, name]) => ({ k, name }));
   const HABITS = ['Up by 06:00', 'Breakfast', 'Lunch', 'Snack', 'Dinner', '3 litres of water', 'Milk at night', 'In bed by 22:45'];
-  const BLANKS = { r: 3, l: 10 }, WAIT = 500, KEY = 'senso27:', NONE = Object.freeze({}), BLANK = Object.freeze({ done: NONE, text: NONE, kg: null, pics: NONE, caps: NONE });
+  const BLANKS = { r: 3 }, PROBLEMS = 10, REST = 14, // LeetCode problems a day, and the days a skipped one stays away
+    WAIT = 500, KEY = 'senso27:', NONE = Object.freeze({}), BLANK = Object.freeze({ done: NONE, text: NONE, kg: null, pics: NONE, caps: NONE, skip: NONE });
 
   /* ---------- the plan ---------- */
   // days.json: `text` holds each string once, `lists` each task list once (as text indexes),
-  // `days` one record per day: [date, m, ms, e, es, s, v, c, l], indexes into those two.
+  // `days` one record per day: [date, m, ms, e, es, s, v, c, unused], indexes into those two.
   let texts = [], lists = [];
-  const DAYS = [], LISTS = { m: 1, e: 3, s: 5, v: 6, c: 7 }, TEXTS = { ms: 2, es: 4, l: 8 };
+  const DAYS = [], LISTS = { m: 1, e: 3, s: 5, v: 6, c: 7 }, TEXTS = { ms: 2, es: 4 };
   class Day { constructor(rec) { this.d = rec[0]; this.rec = rec; } }
   for (const k in LISTS) Object.defineProperty(Day.prototype, k, { get() { return lists[this.rec[LISTS[k]]].map(n => texts[n]); } });
   for (const k in TEXTS) Object.defineProperty(Day.prototype, k, { get() { return texts[this.rec[TEXTS[k]]]; } });
@@ -50,7 +51,7 @@ globalThis.Store = (() => {
   function change(id, fn) {
     const was = doc(id); fn();
     const now = doc(id), i = indexOf(id);
-    states.delete(i); tallies.delete(i); statsCache.clear();
+    states.delete(i); forget(i); statsCache.clear();
     return !!(minus(was, now) || minus(now, was));
   }
   function patch(id, p) {
@@ -141,9 +142,9 @@ globalThis.Store = (() => {
 
   let loading;
   const load = () => loading ??= (async () => {
-    const r = await fetch('days.json');
-    if (!r.ok) throw new Error('days.json: ' + r.status);
-    const plan = await r.json();
+    const get = async file => { const r = await fetch(file); if (!r.ok) throw new Error(file + ': ' + r.status); return r.json(); };
+    const [plan, bank] = await Promise.all([get('days.json'), get('problems.json')]);
+    picker = Picker(bank);
     texts = plan.text; lists = plan.lists;
     for (const rec of plan.days) DAYS.push(new Day(rec));
     try { for (const k of Object.keys(localStorage)) if (k.startsWith(KEY)) put(pend, k.slice(KEY.length), read(k.slice(KEY.length))); } catch { kept = false; }
@@ -162,7 +163,7 @@ globalThis.Store = (() => {
     });
     globalThis.document?.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
     let day = iso();
-    setInterval(() => { if (iso() != day) { day = iso(); statsCache.clear(); emit('day', null, false); } }, 3e4);
+    setInterval(() => { if (iso() != day) { day = iso(); forget(0); statsCache.clear(); emit('day', null, false); } }, 3e4);
     connect();
   })().catch(e => { loading = null; throw e; });
 
@@ -172,12 +173,58 @@ globalThis.Store = (() => {
   const has = i => !!DAYS[i] && (srv.has(DAYS[i].d) || pend.has(DAYS[i].d));
   function state(i) {
     if (!has(i)) return BLANK;
-    if (!states.has(i)) { const { done = NONE, text = NONE, kg = null, pics = NONE, caps = NONE } = doc(DAYS[i].d); states.set(i, { done, text, kg, pics, caps }); }
+    if (!states.has(i)) { const { done = NONE, text = NONE, kg = null, pics = NONE, caps = NONE, skip = NONE } = doc(DAYS[i].d); states.set(i, { done, text, kg, pics, caps, skip }); }
     return states.get(i);
   }
   const hash = s => { let h = 7; for (const c of s) h = (h * 31 + c.codePointAt()) >>> 0; return h.toString(36); };
-  const sub = (i, k) => ({ m: DAYS[i].ms, e: DAYS[i].es, l: DAYS[i].l, v: 'closed book' })[k] ?? '';
+  const sub = (i, k) => k == 'l' ? mixture(i) : ({ m: DAYS[i].ms, e: DAYS[i].es, v: 'closed book' })[k] ?? '';
   const count = (i, k) => k == 'h' ? HABITS.length : LISTS[k] ? lists[DAYS[i].rec[LISTS[k]]].length : 0;
+
+  /* ---------- LeetCode: ten problems a day, chosen from what is solved so far ---------- */
+  // Nothing is stored but the ticks and skips: every day's list follows from the days before it. What wasn't solved carries over
+  // and new problems fill the gaps. Days still to come are shown as if everything up to them gets solved.
+  let picker, plans = [], past = null, ahead = -1;
+  const more = new Map(); // problems asked for beyond the day's ten, this visit
+  function forget(i) {
+    if (i < 0) return;
+    for (const d of tallies.keys()) if (d >= i) tallies.delete(d);
+    plans.length = Math.min(plans.length, i); if (past?.at > i) past = null;
+  }
+  const solvedOn = i => Object.keys(state(i).done).filter(id => state(i).done[id] && id.startsWith('lc')).map(id => +id.slice(2));
+  const skippedOn = i => Object.keys(state(i).skip).filter(id => state(i).skip[id]).map(Number);
+  function plan(i) {
+    if (ahead != startIndex()) { ahead = startIndex(); plans = []; past = null; }
+    for (let d = plans.length; d <= i; d++) {
+      past ??= { at: 0, solved: new Set(), later: new Map() };
+      for (; past.at < d; past.at++) {
+        for (const id of solvedOn(past.at)) { past.solved.delete(id); past.solved.add(id); } // oldest first
+        const skipped = skippedOn(past.at); for (const id of skipped) past.later.set(id, past.at + REST);
+        if (past.at >= ahead) for (const id of plans[past.at].ids) if (!skipped.includes(id)) past.solved.add(id);
+      }
+      const last = plans[d - 1], off = skippedOn(d), gone = d ? skippedOn(d - 1) : [];
+      const held = last ? last.ids.slice(0, last.keep).filter(id => !past.solved.has(id) && !gone.includes(id)) : [];
+      const later = [...past.later].filter(([, until]) => until > d).map(([id]) => id), keep = PROBLEMS + off.length;
+      const fresh = picker.pick(past.solved, held, later, keep - held.length + (more.get(d) || 0)), ten = fresh.splice(0, PROBLEMS - held.length);
+      ten.sort((a, b) => picker.info.get(a).level - picker.info.get(b).level); // warm up first
+      const ids = [...held, ...ten, ...fresh], short = keep + (more.get(d) || 0) - ids.length;
+      // every problem done: the oldest ones that weren't easy come round again
+      if (short > 0) ids.push(...[...past.solved].filter(id => picker.info.get(id)?.level > 1 && !ids.includes(id)).slice(0, short));
+      plans.push({ ids, keep, held: held.length, again: short > 0 ? ids.length - short : Infinity });
+    }
+    return plans[i];
+  }
+  function problems(i) {
+    const { ids, held, again } = plan(i), off = skippedOn(i), extra = solvedOn(i).filter(id => !ids.includes(id) && picker.info.has(id));
+    const on = id => state(i).done['lc' + id], list = ids.map((id, n) => ({ id, note: n < held ? ', carried over' : n >= again ? ', once more' : '' })).filter(({ id }) => !off.includes(id) || on(id));
+    // Ticks this list no longer explains (an earlier day was filled in later) take the place of its last open problems.
+    for (let n = list.length, drop = extra.length; n-- && drop;) if (!on(list[n].id)) { list.splice(n, 1); drop--; }
+    return [...list, ...extra.map(id => ({ id, note: '' }))].map(({ id, note }) => ({ p: picker.info.get(id), note }));
+  }
+  function mixture(i) {
+    const n = [0, 0, 0, 0]; for (const { p } of problems(i)) n[p.level]++;
+    return ['', 'easy', 'medium', 'hard'].flatMap((w, l) => n[l] ? n[l] + ' ' + w : []).join(', ') + (i > startIndex() ? ', if you keep pace' : '');
+  }
+  const skipProblem = (i, id, on) => patch(DAYS[i].d, { skip: { [id.slice(2)]: !!on } });
 
   function rows(i, k) {
     const { done, text } = state(i), seen = {}, out = [];
@@ -185,13 +232,15 @@ globalThis.Store = (() => {
       const [name, note = ''] = line.split('|'), h = k + hash(name), n = seen[h] = (seen[h] || 0) + 1;
       out.push({ id: n > 1 ? h + '-' + n : h, kind: name.includes('____ kg') ? 'weight' : 'task', text: name.replace(/:? *____ kg/, ''), note, placeholder: '' });
     }
+    if (k == 'l') for (const { p, note } of problems(i)) out.push({ id: 'lc' + p.id, kind: 'task', text: p.title, note: p.of + ', ' + p.pattern.toLowerCase() + note, placeholder: '', url: p.url });
     let last = -1;
     for (const o of [done, text]) for (const id in o) if (o[id] && id.startsWith(k + '_')) last = Math.max(last, +id.slice(2));
     last = Math.max(k == 'y' ? last + 1 : last, (BLANKS[k] || 0) - 1, extra.get(i + k) ?? -1);
-    for (let n = 0; n <= last; n++) out.push({ id: k + '_' + n, kind: 'text', text: text[k + '_' + n] || '', note: '', placeholder: k == 'l' ? 'Problem ' + (n + 1) : k == 'r' ? 'Research task' : 'Add your own' });
+    for (let n = 0; n <= last; n++) out.push({ id: k + '_' + n, kind: 'text', text: text[k + '_' + n] || '', note: '', placeholder: k == 'r' ? 'Research task' : 'Add your own' });
     return out;
   }
   function addRow(i, k) {
+    if (k == 'l') { more.set(i, (more.get(i) || 0) + 1); forget(i); emit('day', i, false); return rows(i, k).findLast(r => r.url).id; }
     const all = rows(i, k), end = all.at(-1), n = end?.kind == 'text' ? +end.id.slice(2) : -1;
     if (n >= (BLANKS[k] || 0) && !end.text && !state(i).done[end.id]) return end.id; // one is already waiting
     extra.set(i + k, n + 1); emit('day', i, false);
@@ -242,14 +291,14 @@ globalThis.Store = (() => {
 
   /* ---------- scores ---------- */
   function score(i, k) {
-    if (!has(i)) return { done: 0, total: count(i, k) + (k == 'l' ? BLANKS.l : 0) };
+    if (!has(i)) return { done: 0, total: count(i, k) + (k == 'l' ? PROBLEMS : 0) };
     let t = tallies.get(i);
     if (!t) tallies.set(i, t = {});
     if (!t[k]) {
       const { done } = state(i); let d = 0, n = 0;
       for (const r of rows(i, k)) {
         const on = !!done[r.id];
-        if (r.kind != 'text' || on || r.text || k == 'l' && +r.id.slice(2) < BLANKS.l) { n++; d += on; }
+        if (r.kind != 'text' || on || r.text) { n++; d += on; }
       }
       t[k] = Object.freeze({ done: d, total: n });
     }
@@ -304,7 +353,7 @@ globalThis.Store = (() => {
   const editItem = (list, id, p) => patch(list, { items: { [id]: p } });
 
   return {
-    DAYS, SECTIONS, load, indexOf, todayIndex, startIndex, sub, rows, state, has, setDone, setText, setWeight, addRow, addPhoto, setPhoto, setCaption, photo, dropPhoto, score, dayScore, stats, goals, setGoal,
+    DAYS, SECTIONS, load, indexOf, todayIndex, startIndex, sub, rows, state, has, setDone, setText, setWeight, addRow, skipProblem, addPhoto, setPhoto, setCaption, photo, dropPhoto, score, dayScore, stats, goals, setGoal,
     lists: allLists, addList, addItem,
     removeList: id => patch(id, { gone: true }), restoreList: id => patch(id, { gone: false }),
     setItem: (list, id, on) => editItem(list, id, { on: !!on }), removeItem: (list, id) => editItem(list, id, { gone: true }), restoreItem: (list, id) => editItem(list, id, { gone: false }),

@@ -25,7 +25,7 @@ window.Dashboard = (() => {
       <div class="db-foot"><p></p><div class="chips" role="group" aria-label="Range">${RANGES.map(([r, t]) => `<button class="chip" data-r="${r}">${t}</button>`).join('')}</div></div>
       <ol class="db-calls">${S.map((s, i) => `<li><button data-n="${i + 1}"><span class="db-pc">0%</span><span class="db-nm">${s.name}</span><span class="db-of"></span><svg preserveAspectRatio="none" aria-hidden="true"><path/></svg></button></li>`).join('')}</ol></section>
     <section class="db-band"><svg class="db-hill" viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0 61V38C150 8 270 6 420 26S700 58 860 34s240-34 340-18v45z"/></svg><div class="db-in">
-      <div class="db-figs"><div><b></b><p>days in a row over half done</p></div><div><b></b><p>LeetCode problems solved</p><div class="db-weeks" role="img"></div></div><div><b></b><p>days fully done</p></div><div><b></b><p>of 52 goals reached</p><i class="db-goals"></i></div></div>
+      <div class="db-figs"><div><b></b><p>days in a row over half done</p></div><div><b></b><p>LeetCode problems solved</p><div class="db-weeks" role="img"></div></div><div><b></b><p>days fully done</p></div><div><b></b><p>of ${GOALS.length} goals reached</p><i class="db-goals"></i></div></div>
       <h2>Last 30 days</h2><p class="db-note"></p><div class="db-days"></div>
       <div class="db-kg" hidden><h2>Weight</h2><div class="db-line"></div></div></div></section>`;
     const q = s => el.querySelector(s), all = s => [...el.querySelectorAll(s)];
@@ -95,7 +95,8 @@ window.Dashboard = (() => {
     const wk = s.leetWeekly, top = Math.max(1, ...wk.map(w => w.n)), weeks = root.querySelector('.db-weeks');
     weeks.setAttribute('aria-label', wk.length ? `Per week: ${wk.map(w => w.n).join(', ')}` : 'No weeks yet');
     weeks.replaceChildren(...(wk.length ? wk : Array(8).fill({ n: 0, label: '' })).map(w => { const i = document.createElement('i'); i.style.height = 4 + w.n / top * 96 + '%'; if (w.label) i.title = `${w.label}: ${w.n}`; return i; }));
-    root.querySelector('.db-goals').style.setProperty('--g', s.goals / 52 * 100 + '%');
+    root.querySelector('.db-goals').style.setProperty('--g', s.goals / GOALS.length * 100 + '%');
+    root.querySelector('.db-goals').style.setProperty('--of', GOALS.length);
     root.querySelector('.db-note').textContent = last.length ? 'Pick a day to open it.' : 'Your days line up here from the first one on.';
     days.innerHTML = last.map(({ i, d, p }) => { const t = `${date(d, full)}, ${pct(p)}% done`; return `<button data-i="${i}" title="${t}" aria-label="${t}"><i style="height:${3 + p * 97}%"></i><span>${+d.slice(8)}</span></button>`; }).join('') + '<span class="db-ghost"><i></i></span>'.repeat(30 - last.length);
     const w = s.weights, box = root.querySelector('.db-kg'); box.hidden = w.length < 2; if (box.hidden) return;

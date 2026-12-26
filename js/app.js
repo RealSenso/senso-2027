@@ -2,13 +2,13 @@
 window.App = (() => {
   const $ = s => document.querySelector(s), body = document.body, root = document.documentElement;
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
-  const VIEWS = { today: () => Book, dashboard: () => Dashboard, year: () => Year, goals: () => Pages.goals, playbook: () => Pages.playbook, lists: () => Pages.lists };
+  const VIEWS = { today: () => Book, dashboard: () => Dashboard, year: () => Year, goals: () => Pages.goals, lists: () => Pages.lists };
   const mounted = new Set();
   let view = null, ready = false, raf = 0, last = 0, busy = false, wanted = null;
 
   /* ---- the live world behind every page but the book: it gathers from dust as that page fills up ---- */
   const share = (n, of) => of ? n / of : 0, all = () => Store.stats('all').overall;
-  const SKY = { dashboard: ['r', all], year: ['h', all], playbook: ['v', all], goals: ['c', () => share(Object.values(Store.goals()).filter(Boolean).length, 52)], lists: ['l', () => { const L = Store.lists().flatMap(l => l.items); return share(L.filter(x => x.on).length, L.length); }] };
+  const SKY = { dashboard: ['r', all], year: ['h', all], goals: ['c', () => share(Object.values(Store.goals()).filter(Boolean).length, GOALS.length)], lists: ['l', () => { const L = Store.lists().flatMap(l => l.items); return share(L.filter(x => x.on).length, L.length); }] };
   const sky = $('#sky'), sg = sky.getContext('2d'), so = { t: 0, p: 0, x: -9, y: -9, hot: 0, lx: 0, ly: 0, px: 1 };
   let goal = 0, drawn = 0, stirred = 0;
   function backdrop(now) {

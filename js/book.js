@@ -37,9 +37,9 @@ window.Book = (() => {
     const e = document.createElement(r.kind == 'text' ? 'div' : 'label'); e.className = 'row'; e.dataset.id = r.id; e.dataset.kind = r.kind;
     const box = '<input type="checkbox">' + TICK;
     e.innerHTML = r.kind == 'text' ? `<label>${box}</label><input type="text" class="ln" maxlength="200" autocomplete="off">`
-      : box + '<span class="tx"><b></b><small></small></span>' + (r.kind == 'weight' ? '<input type="number" class="kg" step="0.1" min="30" max="150" inputmode="decimal" placeholder="kg" aria-label="Weight in kilograms">' : '');
+      : box + `<span class="tx"><b></b><small></small></span>${r.url ? '<button class="skip">Skip</button>' : ''}` + (r.kind == 'weight' ? '<input type="number" class="kg" step="0.1" min="30" max="150" inputmode="decimal" placeholder="kg" aria-label="Weight in kilograms">' : '');
     if (r.kind == 'text') { e.lastChild.placeholder = r.placeholder; e.lastChild.setAttribute('aria-label', r.placeholder); }
-    else { e.querySelector('b').textContent = r.text; e.querySelector('small').textContent = r.note; if (!r.note) e.querySelector('small').remove(); }
+    else { const a = r.url ? e.querySelector('b').appendChild(document.createElement('a')) : e.querySelector('b'); if (r.url) { a.href = r.url; a.target = '_blank'; a.rel = 'noopener'; e.classList.add('prob'); e.querySelector('[type=checkbox]').setAttribute('aria-label', 'Solved: ' + r.text); e.querySelector('.skip').setAttribute('aria-label', 'Skip ' + r.text); } a.textContent = r.text; e.querySelector('small').textContent = r.note; if (!r.note) e.querySelector('small').remove(); }
     return e;
   }
   // Keyed update: a row being typed in is never moved, rebuilt or overwritten.
@@ -202,7 +202,7 @@ window.Book = (() => {
     const c = pal(p); s.day = d; s.page = p; drop(s);
     s.el.style.setProperty('--i', c.ink); s.el.style.setProperty('--v', c.veil);
     if (p == END) s.list.innerHTML = Store.SECTIONS.map(x => `<p class="line"><span>${x.name}</span><span></span></p>`).join('') + `<div class="ends"><button class="pill" data-go="day"${d == Store.DAYS.length - 1 ? ' disabled' : ''}>Next day</button><button class="pill ghost" data-go="close">Close the book</button></div>`;
-    else s.list.innerHTML = '<button class="add">Add a line</button>';
+    else s.list.innerHTML = `<button class="add">${key(p) == 'l' ? 'One more problem' : 'Add a line'}</button>`;
     s.el.hidden = false; s.list.scrollTop = 0;
     sync(s, true); s.p = s.to; tint(s);
   }
@@ -282,7 +282,7 @@ window.Book = (() => {
       for (const n of e.childNodes) {
         if (n.nodeType == 1) { walk(n, a); continue; }
         const m = type(c); g.globalAlpha = a;
-        const struck = e.matches(':checked~.tx b');
+        const struck = e.matches(':checked~.tx b,:checked~.tx b *');
         for (const x of n.data.matchAll(/\S+/g)) {
           rg.setStart(n, x.index); rg.setEnd(n, x.index + x[0].length); const b = rg.getBoundingClientRect();
           g.fillText(x[0], b.left, b.top + m.fontBoundingBoxAscent);
@@ -524,6 +524,7 @@ window.Book = (() => {
       else if (b.matches('.add')) add();
       else if (b.matches('.plus,.snap')) { const i = b == cur.plus ? cur.polas.findIndex(p => p.el.hidden) : nth(b); aim = [cur.day, cur.page, slot(key(cur.page), i)]; file.value = ''; file.click(); }
       else if (b.matches('.drop')) unsnap(nth(b));
+      else if (b.matches('.skip')) { const d = cur.day, row = b.closest('.row'), id = row.dataset.id; (row.nextElementSibling?.querySelector('.skip') ?? cur.h1).focus({ preventScroll: true }); Store.skipProblem(d, id, true); App.toast('Skipped for two weeks', () => Store.skipProblem(d, id, false)); }
     });
     const nth = e => cur.polas.findIndex(p => p.el.contains(e));
     let aim; const file = $('.file'); file.addEventListener('change', () => { if (file.files[0]) snap(file.files[0], ...aim); });
