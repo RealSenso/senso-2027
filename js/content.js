@@ -45,7 +45,7 @@ const GOALS = [
   ["L", "Play one full song on guitar."],
   ["L", "Volunteer for 50 hours."],
   ["L", "Make one friend for life."],
-  ["F", "Watch every Studio Ghibli film in Japanese."],
+  ["F", "Learn five magic tricks."],
   ["F", "Solve a Rubik’s cube in under a minute."],
   ["F", "Fill a whole sketchbook."],
   ["F", "Shoot and edit a short film."],
