@@ -13,7 +13,8 @@ window.Book = (() => {
   const chev = d => svg('20 20', `<path d="${d}"/>`);
   const fmt = (iso, o) => { const [y, m, d] = iso.split('-'); return new Date(y, m - 1, d).toLocaleDateString('en-GB', o); };
 
-  const SPREAD = `<article class="sp" hidden><div class="pl"><canvas></canvas><div class="call"><small></small><p></p>${svg('120 104', '<path/><circle r="3.4"/>')}</div><div class="panel">${svg('268 150', `<path d="${PANEL}"/>`)}<small></small><b></b></div>${svg('1 1', `<path d="${rays(28, 0, 62, 96)}"/>`, 'burst')}<figure class="pola"><div class="shot"><img hidden><button class="snap">Add a photo</button><button class="drop" aria-label="Remove this photo">Remove</button></div><figcaption><i></i><i></i><i></i><div class="cap" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="Lines under the photo" data-ph="Write a few lines"></div></figcaption></figure></div>
+  const POLA = `<figure class="pola" hidden><div class="shot"><img hidden><button class="snap">Add a photo</button><button class="drop" aria-label="Remove this photo">Remove</button></div><figcaption><i></i><i></i><i></i><div class="cap" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="Lines under the photo" data-ph="Write a few lines"></div></figcaption></figure>`;
+  const SPREAD = `<article class="sp" hidden><div class="pl"><canvas></canvas><div class="call"><small></small><p></p>${svg('120 104', '<path/><circle r="3.4"/>')}</div><div class="panel">${svg('268 150', `<path d="${PANEL}"/>`)}<small></small><b></b></div>${svg('1 1', `<path d="${rays(28, 0, 62, 96)}"/>`, 'burst')}<button class="plus">Add a photo</button>${POLA.repeat(3)}</div>
     <div class="pr"><canvas></canvas><div class="text"><p class="meta"><span></span><span></span></p><h1 tabindex="-1"></h1><p class="sub"></p><div class="list"></div></div></div></article>`;
   const COVER = `<button class="front" aria-label="Senso 2027. Open the book"><span class="foil"></span><span class="foil"></span><span class="title"><svg viewBox="0 0 200 112" aria-hidden="true"><defs><linearGradient id="bk-foil" x2="1" y2=".6"><stop stop-color="#b98c35"/><stop offset=".4" stop-color="#f3da94"/><stop offset=".7" stop-color="#c3943c"/><stop offset="1" stop-color="#ecce80"/></linearGradient></defs><path d="M64 76a36 36 0 0 1 72 0z" fill="url(#bk-foil)"/><path d="${Array.from({ length: 13 }, (_, i) => { const a = PI * (1 + (i + .5) / 13), b = i % 2 ? 60 : 68; return `M${100 + cos(a) * 45} ${76 + sin(a) * 45}L${100 + cos(a) * b} ${76 + sin(a) * b}`; }).join('')}M14 82H186M38 90H92M100 90H168M60 98H140M80 106H122" stroke="url(#bk-foil)" stroke-width="2.6" stroke-linecap="round" fill="none"/></svg><span>Senso</span><i>2027</i><small>A year in 365 days</small></span></button><div class="in"></div>`;
 
@@ -58,7 +59,7 @@ window.Book = (() => {
   }
   const nextUp = s => { const k = key(s.page), { done } = Store.state(s.day), r = Store.rows(s.day, k).find(r => !done[r.id] && (r.text || k == 'l')); return r && (r.text || r.placeholder); };
 
-  function sync(s) {
+  function sync(s, quiet) { // quiet when the page is only being filled, so nothing on it makes an entrance
     const { d } = Store.DAYS[s.day], end = s.page == END, was = s.to, q$ = c => s.el.querySelector(c);
     const sc = end ? null : Store.score(s.day, key(s.page)), all = Store.SECTIONS.map(x => Store.score(s.day, x.k));
     const done = all.reduce((n, x) => n + x.done, 0), total = all.reduce((n, x) => n + x.total, 0), full = end ? done == total : sc.total > 0 && sc.done == sc.total;
@@ -73,37 +74,97 @@ window.Book = (() => {
     s.next[0].textContent = next ? 'Next' : full ? 'Finished' : 'Yours to fill'; s.next[1].textContent = next || (full ? 'Nothing left here.' : 'Write the first line.');
     if (end) s.list.querySelectorAll('.line').forEach((e, i) => { e.lastChild.textContent = all[i].total ? `${all[i].done} of ${all[i].total}` : 'blank'; });
     else syncRows(s.list, s);
-    polaroid(s); more(s); leader(s);
+    polaroids(s, quiet); more(s); leader(s);
     if (App.calm) s.p = s.to;
     dirty = true; awake = 14;
     return was < 1 && full;
   }
-  const adding = new Set(); // pages whose photo is still being saved
-  function polaroid(s) {
-    const k = key(s.page), { pics, caps } = Store.state(s.day), id = pics[k], src = Store.photo(id), wait = adding.has(s.day + k);
-    if (s.img.getAttribute('src') != src) src ? s.img.src = src : s.img.removeAttribute('src');
-    s.img.hidden = !id; s.img.alt = id ? `Photo, ${s.h1.textContent}, ${s.meta[0].textContent}` : '';
-    s.snap.hidden = !!id; s.snap.disabled = wait; s.snap.textContent = wait ? 'Adding…' : 'Add a photo'; s.drop.hidden = !id;
-    if (s.cap != document.activeElement && s.cap.textContent != (caps[k] || '')) s.cap.textContent = caps[k] || '';
+  /* ---------- polaroids: up to three on a page ---------- */
+  const adding = new Set(), puffs = new Set(); // pages whose photo is still being saved, and the polaroids in flight
+  const slot = (k, i) => i ? k + (i + 1) : k; // the first keeps the page's own key, as days saved with one photo have it
+  const slots = (d, p) => [0, 1, 2].map(i => slot(key(p), i));
+  function polaroids(s, quiet) {
+    const { pics, caps } = Store.state(s.day), come = []; let moved = quiet;
+    s.polas.forEach((p, i) => {
+      const k = slot(key(s.page), i), id = pics[k], text = caps[k] || '', src = Store.photo(id), on = !!(id || text || p.cap == document.activeElement);
+      if (on == p.el.hidden) {
+        moved = true;
+        if (on) come.push(p); else if (!quiet) puff(p, false);
+        p.el.hidden = !on;
+      }
+      if (p.img.getAttribute('src') != src) src ? p.img.src = src : p.img.removeAttribute('src');
+      p.img.hidden = !id; p.img.alt = id ? `Photo ${i + 1}, ${s.h1.textContent}, ${s.meta[0].textContent}` : '';
+      p.snap.hidden = !!id; p.drop.hidden = !id;
+      if (p.cap != document.activeElement && p.cap.textContent != text) p.cap.textContent = text;
+    });
+    const wait = adding.has(s.day + key(s.page));
+    s.plus.hidden = s.polas.every(p => !p.el.hidden); s.plus.disabled = wait;
+    s.plus.textContent = wait ? 'Adding…' : s.polas.some(p => !p.el.hidden) ? 'Add another photo' : 'Add a photo';
+    if (!moved) return;
+    s.el.classList.toggle('shift', !quiet && !App.calm); place(s); // the others slide over to make room
+    if (!quiet) for (const p of come) puff(p, true);
   }
-  // On one page, or a short book, the photo sits under the list, where there is room to write.
-  // Elsewhere each page drops it somewhere of its own on the left, always the same for that page, clear of the words above and the score below.
+  // On one page, or a short book, they sit under the list, where there is room to write. Elsewhere each lands in a spot
+  // of its own on the left, always the same for that page, clear of the words above, the score below and each other.
   function place(s) {
-    const listed = one || H < 470, luck = n => { const x = sin((s.day * 10 + s.page + 2) * n) * 1e4; return x - Math.floor(x); }, st = s.pola.style;
-    (listed ? s.list : s.L.el).append(s.pola);
-    const deg = luck(12.9898) * 14 - 7, a = abs(deg) * PI / 180, pw = clamp(min(W * .46, H * .4), 130, 250), ph = pw + 89; // as sized in book.css
-    st.setProperty('--tilt', (listed ? deg / 2 : deg).toFixed(2) + 'deg');
-    if (listed) { st.left = st.top = ''; return; }
-    const bw = (pw * cos(a) + ph * sin(a)) / 2, bh = (ph * cos(a) + pw * sin(a)) / 2, y = mix(126 + bh, H - 12 - bh, luck(78.233)), foot = H - y - bh;
-    const edge = foot > 150 ? 14 : foot > 100 ? 106 : foot > 42 ? 208 : 256, right = W - 12 - bw; // the score card's steps
-    st.left = mix(min(edge + bw, right), right, luck(37.719)) - pw / 2 + 'px'; st.top = y - ph / 2 + 'px';
+    const listed = one || H < 470, box = listed ? s.list : s.L.el, up = s.polas.filter(p => !p.el.hidden), n = up.length, lines = listed ? 3 : 4 - n;
+    if (s.plus.parentNode != box) box.append(s.plus, ...s.polas.map(p => p.el)); // only then, since moving one ends any typing in it
+    const pw = n < 2 ? clamp(min(W * .46, H * .4), 130, 250) : n < 3 ? clamp(min(W * .36, H - 360), 110, 200) : clamp(min(W * .31, H / 2 - 116), 105, 180), ph = pw + 5 + 28 * lines; // as built in book.css
+    up.forEach((p, i) => {
+      const st = p.el.style, luck = m => { const x = sin((s.day * 10 + s.page + 2) * m * (i + 1)) * 1e4; return x - Math.floor(x); };
+      const deg = (luck(12.9898) - .5) * (n < 2 ? 14 : 10), a = abs(deg) * PI / 180;
+      p.el.dataset.lines = lines; st.setProperty('--tilt', (listed ? deg / 2 : deg).toFixed(2) + 'deg');
+      if (listed) { st.left = st.top = st.width = ''; return; }
+      const bw = (pw * cos(a) + ph * sin(a)) / 2, bh = (ph * cos(a) + pw * sin(a)) / 2, row = n > 2 && i ? (H - 138) / 2 : 0;
+      const top = 126 + (i > 1 ? row : 0) + bh, y = mix(top, max(top, (n > 1 && !i ? H - 154 : row ? 126 + row * i : H - 12) - bh), luck(78.233)), foot = H - y - bh;
+      const from = n > 1 ? i ? W / 2 + 4 : 14 : foot > 150 ? 14 : foot > 100 ? 106 : foot > 42 ? 208 : 256, to = (n > 1 && !i ? W / 2 - 4 : W - 12) - bw; // alone, it dodges the score card's steps
+      st.width = pw + 'px'; st.left = mix(min(from + bw, to), to, luck(37.719)) - pw / 2 + 'px'; st.top = y - ph / 2 + 'px';
+    });
+  }
+  // Draws a photo cropped to the middle, as object-fit: cover does.
+  function cover_(g, e, x, y, w, h) {
+    if (!e.complete || !e.naturalWidth) return;
+    const f = max(w / e.naturalWidth, h / e.naturalHeight), a = w / f, b = h / f;
+    g.drawImage(e, (e.naturalWidth - a) / 2, (e.naturalHeight - b) / 2, a, b, x, y, w, h);
+  }
+  // A polaroid gathers out of scattered grains, or breaks up into them.
+  async function puff(p, into) {
+    if (App.calm) return;
+    let dead = false, cv; const end = () => { dead = true; cv?.remove(); p.el.style.opacity = ''; puffs.delete(end); };
+    puffs.add(end);
+    if (into) {
+      p.el.style.opacity = 0;
+      if (!p.img.hidden && !(p.img.src && p.img.complete)) await Promise.race([new Promise(r => p.img.addEventListener('load', r, { once: true })), new Promise(r => setTimeout(r, 4000))]);
+      if (dead) return; if (one || H < 470) p.el.scrollIntoView({ block: 'nearest' });
+    }
+    const w = p.el.offsetWidth, h = p.el.offsetHeight, b = p.el.getBoundingClientRect(), G = 5, far = 150, face = document.createElement('canvas'), f = face.getContext('2d'), v = w - 22;
+    if (!w) return end();
+    face.width = w; face.height = h; f.fillStyle = '#fbf6ea'; f.fillRect(0, 0, w, h); f.fillStyle = '#1a1530'; f.fillRect(11, 11, v, v);
+    if (!p.img.hidden) cover_(f, p.img, 11, 11, v, v);
+    f.fillStyle = '#d3c6ab'; for (let y = v + 42; y < h - 8; y += 28) f.fillRect(13, y, v - 4, 1);
+    cv = document.createElement('canvas'); cv.className = 'puff'; cv.width = b.width + far * 2; cv.height = b.height + far * 2;
+    cv.style.cssText = `left:${b.left - far}px;top:${b.top - far}px;width:${b.width + far * 2}px;height:${b.height + far * 2}px`; document.body.append(cv);
+    const g = cv.getContext('2d'), cols = Math.ceil(w / G), N = cols * Math.ceil(h / G), at = new Float32Array(N * 3), tilt = parseFloat(p.el.style.getPropertyValue('--tilt')) * PI / 180;
+    for (let i = 0; i < N; i++) { const a = Math.random() * 2 * PI, d = 30 + Math.random() ** 2 * (far - 30); at[i * 3] = cos(a) * d; at[i * 3 + 1] = sin(a) * d; at[i * 3 + 2] = Math.random() * .3 + (i % cols) / cols * .2; } // each grain's way out and its moment
+    const t0 = performance.now(), ms = into ? 1300 : 900;
+    (function step() {
+      if (dead) return;
+      const T = min(1, (performance.now() - t0) / ms), q = into ? T : 1 - T;
+      g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height); g.setTransform(1, 0, 0, 1, cv.width / 2, cv.height / 2); g.rotate(tilt); g.translate(-w / 2, -h / 2);
+      for (let i = 0; i < N; i++) {
+        const k = min(1, (q - at[i * 3 + 2]) * 2); if (k <= 0) continue;
+        const e = 1 - (1 - k) ** 3, x = i % cols * G, y = (i / cols | 0) * G, z = 1.6 + (G - 1.4) * e; // a touch over size at the end, so no seam shows
+        g.globalAlpha = min(1, k * 2.5); g.drawImage(face, x, y, G, G, x + at[i * 3] * (1 - e), y + at[i * 3 + 1] * (1 - e), z, z);
+      }
+      T < 1 ? requestAnimationFrame(step) : end();
+    })();
   }
   let near = []; // the photos a page away, loaded early so they are there while the page turns
   function warm() {
-    near = [-1, 1].map(n => { let d = cur.day, p = cur.page + n; if (p > END) { d++; p = 0; } const src = p >= 0 && Store.DAYS[d] && Store.photo(Store.state(d).pics[key(p)]), i = new Image(); if (src) i.src = src; return i; });
+    near = [-1, 1].flatMap(n => { let d = cur.day, p = cur.page + n; if (p > END) { d++; p = 0; } return p < 0 || !Store.DAYS[d] ? [] : slots(d, p).map(k => { const src = Store.photo(Store.state(d).pics[k]), i = new Image(); if (src) i.src = src; return i; }); });
   }
-  async function snap(file, d, k) {
-    adding.add(d + k); if (cur.day == d) polaroid(cur);
+  async function snap(file, d, page, k) {
+    const wait = d + key(page); adding.add(wait); polaroids(cur);
     try {
       let b; try { b = await createImageBitmap(file); } catch { return App.toast('That file can’t be opened as a photo here. Try a JPEG or PNG.'); }
       // Redrawn smaller, which also drops the location a phone writes into its photos.
@@ -112,11 +173,11 @@ window.Book = (() => {
       const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .85)); c.width = 0;
       await Store.addPhoto(d, k, blob);
     } catch (e) { console.error(e); App.toast(e?.code == 'quota_or_state' ? 'Photo storage is full. Remove a few and try again.' : 'The photo didn’t save. Try again.'); }
-    finally { adding.delete(d + k); if (cur.day == d && cur.page >= 0) polaroid(cur); }
+    finally { adding.delete(wait); if (cur.page >= 0) polaroids(cur); }
   }
-  function unsnap() {
-    const d = cur.day, k = key(cur.page), id = Store.state(d).pics[k];
-    Store.setPhoto(d, k, ''); cur.snap.focus({ preventScroll: true });
+  function unsnap(i) {
+    const d = cur.day, k = slot(key(cur.page), i), id = Store.state(d).pics[k];
+    Store.setPhoto(d, k, ''); (cur.polas[i].el.hidden ? cur.plus : cur.polas[i].snap).focus({ preventScroll: true });
     App.toast('Photo removed', () => { if (!Store.state(d).pics[k]) Store.setPhoto(d, k, id); });
     setTimeout(() => { if (Store.state(d).pics[k] != id) Store.dropPhoto(id).catch(() => {}); }, 7000); // once Undo has gone
   }
@@ -142,9 +203,8 @@ window.Book = (() => {
     s.el.style.setProperty('--i', c.ink); s.el.style.setProperty('--v', c.veil);
     if (p == END) s.list.innerHTML = Store.SECTIONS.map(x => `<p class="line"><span>${x.name}</span><span></span></p>`).join('') + `<div class="ends"><button class="pill" data-go="day"${d == Store.DAYS.length - 1 ? ' disabled' : ''}>Next day</button><button class="pill ghost" data-go="close">Close the book</button></div>`;
     else s.list.innerHTML = '<button class="add">Add a line</button>';
-    place(s);
     s.el.hidden = false; s.list.scrollTop = 0;
-    sync(s); s.p = s.to; tint(s);
+    sync(s, true); s.p = s.to; tint(s);
   }
   function drop(s) { if (s.still) s.still.width = s.still.height = 0; s.still = null; }
 
@@ -186,11 +246,7 @@ window.Book = (() => {
       const c = getComputedStyle(e), r = e.getBoundingClientRect(); a *= c.opacity;
       if (!a || c.display == 'none' || c.visibility == 'hidden' || e.tagName == 'CANVAS' || r.bottom < o.top || r.top > o.top + H) return;
       g.globalAlpha = a;
-      if (e.tagName == 'IMG') { // cropped to the middle, as object-fit: cover does
-        const f = max(r.width / e.naturalWidth, r.height / e.naturalHeight), a = r.width / f, b = r.height / f;
-        if (e.complete && e.naturalWidth) g.drawImage(e, (e.naturalWidth - a) / 2, (e.naturalHeight - b) / 2, a, b, r.left, r.top, r.width, r.height);
-        return;
-      }
+      if (e.tagName == 'IMG') return cover_(g, e, r.left, r.top, r.width, r.height);
       const tilted = e.matches('.pola');
       if (tilted) { // measured upright, drawn at its angle, with the window left open
         const x = r.left + r.width / 2, y = r.top + r.height / 2, v = e.firstElementChild.getBoundingClientRect();
@@ -303,6 +359,7 @@ window.Book = (() => {
   function pump() {
     if (!shown || !W || mv || !want) return;
     const to = want, shut = page < 0; want = null;
+    for (const end of [...puffs]) end();
     if (to.day == day && to.page == page) return;
     if (!intro && cur.el.contains(document.activeElement)) document.activeElement.blur(); // commits a half-typed field
     const same = to.page < 0 && shut, dir = Math.sign(to.day - day || to.page - page), far = to.day != day;
@@ -451,7 +508,7 @@ window.Book = (() => {
     [stage, vol, ground, cover, front, cast, leaf, dots, date, stat, now] = ['.stage', '.vol', '.ground', '.cover', '.front', '.cast', '.leaf', '.dots', '[type=date]', '.stat', '.now'].map($);
     lg = leaf.getContext('2d');
     const half = e => { const cv = e.querySelector('canvas'); return { el: e, cv, g: cv.getContext('2d') }; };
-    sp = [...root.querySelectorAll('.sp')].map(e => { const f = c => e.querySelector(c); return { el: e, L: half(f('.pl')), R: half(f('.pr')), h1: f('h1'), sub: f('.sub'), list: f('.list'), meta: f('.meta').children, small: f('.panel small'), big: f('.panel b'), next: f('.call').children, burst: f('.burst'), lead: f('.call path'), tip: f('.call circle'), pola: f('.pola'), img: f('.pola img'), snap: f('.snap'), drop: f('.drop'), cap: f('.cap'), day: 0, page: -1, p: 0, to: 0, tall: .5, still: null }; });
+    sp = [...root.querySelectorAll('.sp')].map(e => { const f = c => e.querySelector(c); return { el: e, L: half(f('.pl')), R: half(f('.pr')), h1: f('h1'), sub: f('.sub'), list: f('.list'), meta: f('.meta').children, small: f('.panel small'), big: f('.panel b'), next: f('.call').children, burst: f('.burst'), lead: f('.call path'), tip: f('.call circle'), plus: f('.plus'), polas: [...e.querySelectorAll('.pola')].map(el => ({ el, img: el.querySelector('img'), snap: el.querySelector('.snap'), drop: el.querySelector('.drop'), cap: el.querySelector('.cap') })), day: 0, page: -1, p: 0, to: 0, tall: .5, still: null }; });
     [cur, alt] = sp;
     for (let i = 0; i < 2; i++) { const cv = document.createElement('canvas'); txt.push({ cv, g: cv.getContext('2d') }); }
 
@@ -465,9 +522,10 @@ window.Book = (() => {
       else if (b.matches('.when *')) go(t.day + (b.nextElementSibling ? -1 : 1), t.page);
       else if (b.dataset.go) b.dataset.go == 'day' ? go(t.day + 1, 0) : go(t.day, -1);
       else if (b.matches('.add')) add();
-      else if (b.matches('.snap')) { aim = [cur.day, key(cur.page)]; file.value = ''; file.click(); }
-      else if (b.matches('.drop')) unsnap();
+      else if (b.matches('.plus,.snap')) { const i = b == cur.plus ? cur.polas.findIndex(p => p.el.hidden) : nth(b); aim = [cur.day, cur.page, slot(key(cur.page), i)]; file.value = ''; file.click(); }
+      else if (b.matches('.drop')) unsnap(nth(b));
     });
+    const nth = e => cur.polas.findIndex(p => p.el.contains(e));
     let aim; const file = $('.file'); file.addEventListener('change', () => { if (file.files[0]) snap(file.files[0], ...aim); });
     root.addEventListener('change', e => {
       const x = e.target, id = x.closest('.row')?.dataset.id;
@@ -476,8 +534,8 @@ window.Book = (() => {
       else if (x.matches('.kg')) { if (x.value == '' && !x.validity.badInput) Store.setWeight(cur.day, null); else if (x.validity.valid) Store.setWeight(cur.day, +x.value); else { App.toast('Enter a weight from 30 to 150 kg.'); x.value = Store.state(cur.day).kg ?? ''; } }
     });
     root.addEventListener('beforeinput', e => { if (e.target.matches('.cap') && e.inputType.startsWith('insert') && e.target.textContent.length >= 400) e.preventDefault(); });
-    root.addEventListener('input', e => { if (e.target.matches('.cap')) { const c = e.target; if (!c.textContent.trim()) c.textContent = ''; return Store.setCaption(cur.day, key(cur.page), c.textContent); } if (e.target.matches('.ln')) Store.setText(cur.day, e.target.closest('.row').dataset.id, e.target.value); });
-    root.addEventListener('focusout', e => { if (e.target == date) date.value = Store.DAYS[at().day].d; });
+    root.addEventListener('input', e => { if (e.target.matches('.cap')) { const c = e.target; if (!c.textContent.trim()) c.textContent = ''; return Store.setCaption(cur.day, slot(key(cur.page), nth(c)), c.textContent); } if (e.target.matches('.ln')) Store.setText(cur.day, e.target.closest('.row').dataset.id, e.target.value); });
+    root.addEventListener('focusout', e => { if (e.target.matches('.cap') && shown && !mv) setTimeout(() => { if (cur.page >= 0) polaroids(cur); }); if (e.target == date) date.value = Store.DAYS[at().day].d; });
     root.addEventListener('keydown', e => {
       if (e.key != 'Enter' || !e.target.matches('.ln,.kg')) return;
       e.preventDefault(); if (e.target.matches('.kg')) return e.target.blur();
@@ -511,7 +569,7 @@ window.Book = (() => {
   }
 
   function hide() {
-    shown = false; if (mv) skipMove(); endIntro(); off?.(); ro?.disconnect(); document.removeEventListener('keydown', keys);
+    shown = false; for (const end of [...puffs]) end(); if (mv) skipMove(); endIntro(); off?.(); ro?.disconnect(); document.removeEventListener('keydown', keys);
     for (const c of [leaf, txt[0].cv, txt[1].cv, ...sp.flatMap(s => [s.L.cv, s.R.cv])]) size(c, 0, 0);
     sp.forEach(drop); W = 0;
   }

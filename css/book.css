@@ -51,14 +51,18 @@
 .panel b{bottom:22px;font:400 62px/1 var(--serif);letter-spacing:-.02em;transform-origin:0 100%}
 .burst{stroke:var(--gold);position:absolute;width:1px;height:1px;overflow:visible;fill:none;stroke-width:2;stroke-linecap:round;opacity:0}
 
-/* the polaroid: empty, its window shows the sky behind it */
-.pola{--p:clamp(130px,min(46%,var(--h)*.4),250px);position:absolute;width:var(--p);margin:0;border:solid #fbf6ea;border-width:11px 11px 0;box-shadow:0 14px 26px -8px rgba(4,3,14,.7);color:#2a2119;transform:rotate(var(--tilt,0deg));pointer-events:auto}
-.flat .pola{transform:none}
+/* the polaroids: without a photo, one's window shows the sky behind it. place() in book.js gives size, spot and tilt */
+.pola{position:absolute;margin:0;border:solid #fbf6ea;border-width:11px 11px 0;box-shadow:0 14px 26px -8px rgba(4,3,14,.7);color:#2a2119;transform:rotate(var(--tilt,0deg));pointer-events:auto}
+.flat .pola{transform:none;transition:none}
+.shift .pola{transition:left .7s var(--spring),top .7s var(--spring),width .5s,transform .7s}
+.pola[data-lines="1"] i+i,.pola[data-lines="2"] i+i+i{display:none}
+.puff{position:fixed;z-index:6;pointer-events:none}
+.plus{position:absolute;right:16px;top:18px;min-height:44px;padding:0 16px;border-radius:99px;background:#fbf6ea;color:#2a2119;font-size:16px;white-space:nowrap}
+.plus:disabled{cursor:progress}
 .shot{position:relative;aspect-ratio:1;display:grid;place-items:center;box-shadow:inset 0 0 0 1px rgba(20,14,34,.35)}
 .shot img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#1a1530;font-size:15px;color:#f4effa}
 .snap,.drop{min-height:44px;padding:0 16px;border-radius:99px;background:#fbf6ea;font-size:16px}
-.snap{white-space:nowrap}
-.snap:disabled{cursor:progress}
+.snap{white-space:nowrap;padding:0 10px}
 .drop{position:absolute;right:6px;top:6px;font-size:15px;transition:opacity .2s}
 @media(hover:hover){.pola:not(:hover,:focus-within) .drop{opacity:0}}
 .pola figcaption{position:relative;margin:0 -1px;background:#fbf6ea;padding:4px 2px 12px}
@@ -132,4 +136,5 @@
 .one .panel{width:193px;height:108px}.one .panel small{top:15px;left:13px}.one .panel b{font-size:44px;left:18px;bottom:15px}
 .one .dots button{width:auto;flex:1 1 0;max-width:44px}
 .one .list:has(.ends){display:grid;grid-template-columns:1fr 1fr;column-gap:22px;align-content:start}.one .ends{grid-column:1/-1}.one .line{gap:8px;white-space:nowrap}
+.list .plus{position:static;display:block;margin:14px auto 4px;grid-column:1/-1}
 .list .pola{position:relative;width:min(220px,100%);margin:20px auto 26px;grid-column:1/-1}
