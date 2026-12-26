@@ -49,7 +49,7 @@ const GOALS = [
   ["F", "Solve a Rubik’s cube in under a minute."],
   ["F", "Fill a whole sketchbook."],
   ["F", "Shoot and edit a short film."],
-  ["F", "Build a silly gadget just for fun."],
+  ["F", "Build an IoT project."],
   ["F", "Reach a 1,500 rating in chess."],
   ["F", "Explore 20 new places in Bangalore."]
 ];
