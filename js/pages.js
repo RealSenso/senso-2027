@@ -16,7 +16,7 @@ window.Pages = (() => {
   /* ---- goals ---- */
   let area = '';
   const goals = page(el => {
-    el.innerHTML = `<div class="sheet"><h1>52 goals for <i>2027</i></h1><p class="say">Everything works out when you decide it does.<br>Discipline hurts today. Comfort hurts forever.</p><div class="chips" role="group" aria-label="Show">${[['', 'All'], ...Object.entries(AREA)].map(([k, n]) => `<button class="chip" data-k="${k}" aria-pressed="${!k}">${n}</button>`).join('')}</div><div id="gl"></div></div>`;
+    el.innerHTML = `<div class="sheet"><h1>${GOALS.length} goals for <i>2027</i></h1><p class="say">Everything works out when you decide it does.<br>Discipline hurts today. Comfort hurts forever.</p><div class="chips" role="group" aria-label="Show">${[['', 'All'], ...Object.entries(AREA)].map(([k, n]) => `<button class="chip" data-k="${k}" aria-pressed="${!k}">${n}</button>`).join('')}</div><div id="gl"></div></div>`;
     el.querySelector('.chips').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; area = b.dataset.k; for (const x of b.parentNode.children) x.setAttribute('aria-pressed', x == b); goals_draw(el); });
     el.querySelector('#gl').addEventListener('change', e => Store.setGoal(+e.target.dataset.g, e.target.checked));
   }, goals_draw, 'goals');
