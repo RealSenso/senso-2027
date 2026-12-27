@@ -49,8 +49,8 @@
 .yr-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .yr-do{display:flex;gap:10px;justify-content:flex-end;margin-top:6px}.yr-do .quiet{margin-right:auto;font-size:16px}
 @media(max-width:700px){.yr{--name:46px}.yr-n{padding-left:8px;font-size:18px}.yr-bar b{font-size:24px;flex-basis:100%}.yr-bar p{font-size:15px}.yr-f{padding:20px}}
-@media(min-width:1360px){ /* the labels and Edit share the strip between the brand and the page links */
-  .yr-top{position:relative;height:44px;margin:-52px 375px 8px 168px;padding:0;flex-wrap:nowrap}.yr{min-height:calc(100svh - 60px)}
+@media(min-width:1450px){ /* the labels and Edit share the strip between the brand and the page links */
+  .yr-top{position:relative;height:44px;margin:-52px 465px 8px 168px;padding:0;flex-wrap:nowrap}.yr{min-height:calc(100svh - 60px)}
   .yr h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .yr-k{flex-wrap:nowrap;white-space:nowrap}.yr-ed{margin-left:0}
   [data-v=year] #top{pointer-events:none}[data-v=year] #top :is(#brand,nav){pointer-events:auto}

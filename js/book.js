@@ -581,9 +581,10 @@ window.Book = (() => {
     ro = new ResizeObserver(layout);
     if (!met) {
       met = true;
-      const to = want ?? { day: Store.startIndex(), page: timePage() }; want = null; day = to.day; fill(cur, day, max(0, to.page));
+      const to = want ?? App.back ?? { day: Store.startIndex(), page: timePage() }; want = null; day = to.day; fill(cur, day, max(0, to.page));
       if (to.page >= 0) want = to;
       if (App.calm) { layout(); pump(); lamp(); foot(); settle(); }
+      else if (App.back) { want = null; page = to.page; cov = page < 0 ? 0 : 1; layout(); lamp(); foot(); settle(); } // after a refresh: straight back to the page, no landing
       else {
         intro = true; lift = 1; mv = { kind: 'land', t: 0, dur: 1 }; cur.el.inert = true;
         addEventListener('pointerdown', skip, true); addEventListener('keydown', skip, true);

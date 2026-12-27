@@ -61,6 +61,7 @@ globalThis.Store = (() => {
   }
 
   /* ---------- saving ---------- */
+  let cloud = null; // the device-to-device sync of the public copy, js/sync.js
   let col = null, local = false, ready = false, slow = false, busy = false, fault = '', tries = 0, timer;
   const later = ms => { clearTimeout(timer); timer = setTimeout(flush, ms); };
   const backoff = () => Math.min(6e4, 1000 * 2 ** tries++) * (.75 + Math.random() / 2);
@@ -75,7 +76,8 @@ globalThis.Store = (() => {
       : GONE.includes(fault) ? ['error', 'Lost access to your saved data. ' + safe + ' Reload the page to try again.']
       : fault ? ['error', 'Couldn’t save just now. Trying again soon. ' + safe]
       : !ready ? slow ? ['error', 'Can’t reach your saved data yet. Still trying. ' + safe] : ['connecting', 'Connecting…']
-      : pend.size ? ['saving', 'Saving…'] : ['saved', 'All changes saved.'];
+      : pend.size ? ['saving', 'Saving…']
+      : cloud ? !cloud.up ? ['saved', 'Saved here. Will sync when online.'] : cloud.waiting ? ['saving', 'Syncing…'] : ['saved', 'Synced across your devices.'] : ['saved', 'All changes saved.'];
     if (text != status.text) { status = { text, state }; emit('status', null, false); }
   }
 
@@ -133,6 +135,10 @@ globalThis.Store = (() => {
   async function connect() {
     setTimeout(() => { if (!ready && !local) { slow = true; say(); } }, 1e4);
     try {
+      if (!globalThis.claude) {
+        cloud = await Sync.open(() => box('readonly', s => s.getAllKeys()), id => box('readonly', s => s.get(id))); if (!cloud) throw 0;
+        col = cloud.col; cloud.onMood(say); return listen();
+      }
       const db = await globalThis.claude.use('db'), uid = await (await globalThis.claude.use('user'))?.id();
       if (!uid) throw 0;
       col = db.collection('data/users/' + uid);
@@ -285,10 +291,10 @@ globalThis.Store = (() => {
     finally { db.close(); }
   }
   async function addPhoto(i, k, blob) {
-    const assets = local ? null : await globalThis.claude.use('assets');
+    const assets = local || cloud ? null : await globalThis.claude.use('assets');
     let id;
     if (assets) ({ id } = await assets.upload(blob));
-    else if (local) { id = LOCAL + newId(stamp()); await box('readwrite', s => s.put(blob, id)); }
+    else if (local || cloud) { id = LOCAL + newId(stamp()); await box('readwrite', s => s.put(blob, id)); cloud?.photos(); }
     else throw new Error('no photo storage');
     setPhoto(i, k, id);
   }
@@ -298,12 +304,12 @@ globalThis.Store = (() => {
   function photo(id) {
     if (!id) return '';
     if (!id.startsWith(LOCAL)) return '/_blob/' + encodeURIComponent(id);
-    if (!urls.has(id)) { urls.set(id, ''); box('readonly', s => s.get(id)).then(b => { if (b) { urls.set(id, URL.createObjectURL(b)); emit('day', null, true); } }).catch(() => urls.delete(id)); }
+    if (!urls.has(id)) { urls.set(id, ''); box('readonly', s => s.get(id)).then(async b => { if (!b && cloud) { b = await cloud.photo(id); if (b) await box('readwrite', s => s.put(b, id)); else urls.delete(id); } if (b) { urls.set(id, URL.createObjectURL(b)); emit('day', null, true); } }).catch(() => urls.delete(id)); }
     return urls.get(id);
   }
   async function dropPhoto(id) { // for good
     if (!id.startsWith(LOCAL)) return void await (await globalThis.claude.use('assets'))?.delete(id);
-    await box('readwrite', s => s.delete(id)); if (urls.get(id)) URL.revokeObjectURL(urls.get(id)); urls.delete(id);
+    await box('readwrite', s => s.delete(id)); if (urls.get(id)) URL.revokeObjectURL(urls.get(id)); urls.delete(id); await cloud?.forget(id);
   }
 
   /* ---------- scores ---------- */
@@ -373,7 +379,7 @@ globalThis.Store = (() => {
   const editItem = (list, id, p) => patch(list, { items: { [id]: p } });
 
   return {
-    DAYS, SECTIONS, load, indexOf, todayIndex, startIndex, sub, rows, state, has, setDone, setText, editTask, deleteTask, setWeight, addRow, skipProblem, addPhoto, setPhoto, setCaption, photo, dropPhoto, score, dayScore, stats, goals, setGoal,
+    DAYS, SECTIONS, KEY, load, indexOf, todayIndex, startIndex, sub, rows, state, has, setDone, setText, editTask, deleteTask, setWeight, addRow, skipProblem, addPhoto, setPhoto, setCaption, photo, dropPhoto, score, dayScore, stats, goals, setGoal,
     lists: allLists, addList, addItem, yearEdits, setEvent,
     removeList: id => patch(id, { gone: true }), restoreList: id => patch(id, { gone: false }),
     setItem: (list, id, on) => editItem(list, id, { on: !!on }), removeItem: (list, id) => editItem(list, id, { gone: true }), restoreItem: (list, id) => editItem(list, id, { gone: false }),

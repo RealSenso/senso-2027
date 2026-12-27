@@ -85,9 +85,46 @@ window.App = (() => {
   $('#brand').addEventListener('click', () => App.open(Book.day ?? Store.startIndex(), -1));
   addEventListener('hashchange', () => ready && show(fromHash()));
 
+  /* ---- a fresh copy of the site every ten minutes, back at the same page. The private copy gets changes live, so it needs none ---- */
+  const AGE = 6e5, QUIET = 3e4, HERE = 'senso27-at', born = Date.now(); let touched = born, back = null;
+  try { back = JSON.parse(sessionStorage.getItem(HERE)); sessionStorage.removeItem(HERE); } catch { }
+  if (!Number.isInteger(back?.day) || !Number.isInteger(back?.page)) back = null;
+  for (const t of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchmove']) addEventListener(t, () => { touched = Date.now(); }, { passive: true, capture: true });
+  // Not while something is being written, cropped, dragged or added, and not when the site can't be reached.
+  const engaged = () => document.activeElement?.matches('input:not([type=checkbox]),textarea,[contenteditable]') || document.querySelector('dialog[open],.editing,#toast.on') || !document.hidden && Date.now() - touched < QUIET;
+  async function refresh() {
+    if (window.claude || Date.now() - born < AGE || !ready || engaged()) return;
+    try { if (!(await fetch(location.pathname, { cache: 'no-store' })).ok) return; } catch { return; }
+    if (engaged()) return;
+    again();
+  }
+  function again() { try { sessionStorage.setItem(HERE, JSON.stringify({ day: Book.day ?? Store.startIndex(), page: view == 'today' ? Book.page : 0, y: scrollY })); } catch { } location.reload(); }
+  setInterval(refresh, 15000);
+
+  /* ---- linking devices, on the public copy only ---- */
+  const syncing = $('#sync'), box = $('#link'), KEYED = /^#k=(.+)$/.exec(location.hash)?.[1];
+  if (KEYED) history.replaceState(null, '', location.pathname); // the key must not stay in the address bar
+  function linkBox(kind, key) {
+    const say = { off: ['Sync your devices', 'No account needed. Your planner is locked on this device, then passed to your other devices through free public relays that can’t read it.', [['Not now'], ['Start syncing', () => { Sync.begin(Store.KEY); reopen(); }]]],
+      join: ['Link this device?', 'This link joins this browser to a synced planner. Anything you already added here comes along. Only say yes if the link is your own.', [['Not now'], ['Link it', () => { Sync.join(key, Store.KEY); again(); }]]],
+      on: ['Link another device', 'Scan this with your phone, or open the link on another device. Anyone who has it can see and change your planner, so keep it to yourself.', [['Stop syncing here', () => { Sync.stop(Store.KEY); again(); }], ['Copy link', copy], ['Done']]] }[kind];
+    box.innerHTML = '<h2 id="link-h"></h2><p></p><canvas hidden></canvas><input readonly hidden aria-label="Link for your other devices"><div></div>'; const [h, p, cv, field, row] = box.children; h.textContent = say[0]; p.textContent = say[1];
+    if (kind == 'on') { const q = Keys.qr(Sync.link()), n = q.length + 8, g = cv.getContext('2d'); cv.hidden = field.hidden = false; field.value = Sync.link(); cv.width = cv.height = n * 8; g.fillStyle = '#fff'; g.fillRect(0, 0, n * 8, n * 8); g.fillStyle = '#000'; q.forEach((r, y) => r.forEach((on, x) => on && g.fillRect((x + 4) * 8, (y + 4) * 8, 8, 8))); }
+    say[2].forEach(([t, fn], i) => { const b = document.createElement('button'); b.className = i && i == say[2].length - 1 ? 'pill' : 'pill ghost'; b.textContent = t; b.onclick = () => fn ? fn(b, field) : box.close(); row.append(b); });
+    if (!box.open) box.showModal();
+  }
+  async function copy(b, field) { try { await navigator.clipboard.writeText(field.value); b.textContent = 'Copied'; } catch { field.select(); } }
+  const reopen = () => { try { sessionStorage.setItem('senso27-link', '1'); } catch { } again(); };
+  box.addEventListener('click', e => { if (e.target == box) box.close(); });
+  syncing.addEventListener('click', () => linkBox(Sync.on ? 'on' : 'off'));
+  function linked() {
+    if (window.claude || !window.crypto?.subtle) return; syncing.hidden = false; const face = () => { syncing.dataset.on = Sync.on; syncing.title = Store.status.text; }; face(); Store.subscribe(e => e.kind == 'status' && face());
+    if (KEYED && Sync.valid(KEYED) && !Sync.same(KEYED)) linkBox('join', KEYED); else try { if (sessionStorage.getItem('senso27-link')) { sessionStorage.removeItem('senso27-link'); linkBox('on'); } } catch { }
+  }
+
   let toastTimer;
   const App = {
-    calm: motion.matches, wake,
+    calm: motion.matches, wake, back,
     async open(day, page) { if (view != 'today') { location.hash = 'today'; await show('today'); } Book.open(day, page); wake(); },
     table(color, dark) { root.style.setProperty('--table', color); body.classList.toggle('dark', !!dark); },
     toast(message, undo) {
@@ -100,7 +137,7 @@ window.App = (() => {
   addEventListener('DOMContentLoaded', async () => {
     Scenes.start();
     try { await Store.load(); } catch { $('#load').textContent = 'Your year didn’t load. Reload the page to try again.'; return; }
-    ready = true; Store.subscribe(() => { if (SKY[view]) { goal = SKY[view][1](); stirred = performance.now(); wake(); } }); $('#load').remove(); show(fromHash());
+    ready = true; Store.subscribe(() => { if (SKY[view]) { goal = SKY[view][1](); stirred = performance.now(); wake(); } }); $('#load').remove(); show(fromHash()); if (back) scrollTo(0, back.y || 0); linked();
   });
   return App;
 })();

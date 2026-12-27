@@ -53,6 +53,12 @@ h1,h2,h3{font-family:var(--serif);font-weight:400;line-height:1;margin:0;letter-
 .quiet{color:#ffb3a0;font-size:15px;min-height:44px;flex:none}.row .quiet{min-height:24px}
 .additem{display:flex;gap:12px;padding-top:6px}
 
+#sync{min-height:44px;padding:0 2px;flex:none}
+#sync::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;box-shadow:inset 0 0 0 1.5px currentColor}
+#sync[data-on=true]::before{background:#4fae6a;box-shadow:none}
+#link p{margin:0 0 14px}#link canvas{width:min(100%,260px);margin:0 auto 12px;cursor:default;image-rendering:pixelated;border-radius:8px}
+#link input{height:44px;padding:0 12px;border:1px solid rgba(214,208,255,.4);border-radius:8px;background:#0e1130;color:inherit;text-overflow:ellipsis}
+
 #toast{position:fixed;left:50%;bottom:22px;translate:-50% 200%;visibility:hidden;background:var(--navy);color:#fff8e8;border-radius:99px;padding:4px 10px 4px 24px;display:flex;gap:8px;align-items:center;transition:translate .6s var(--spring),visibility 0s .6s;z-index:20;max-width:calc(100vw - 24px)}
 #toast.on{translate:-50% 0;visibility:visible;transition-delay:0s}
 #toast button{min-height:44px;padding:0 14px;text-decoration:underline;text-underline-offset:4px}
@@ -62,5 +68,5 @@ h1,h2,h3{font-family:var(--serif);font-weight:400;line-height:1;margin:0;letter-
 @media(min-aspect-ratio:5/4){[data-v=dashboard] #sky{transform:translate(31.3%,2%) scale(1.65);-webkit-mask:linear-gradient(90deg,rgba(0,0,0,.35) 8%,#000 20%,#000 42%,rgba(0,0,0,.35) 49%);mask:linear-gradient(90deg,rgba(0,0,0,.35) 8%,#000 20%,#000 42%,rgba(0,0,0,.35) 49%)}} /* the black hole sits behind the book, dimmer under the figures */
 @media(max-aspect-ratio:1/1){[data-v=year] #sky{transform:scaleX(-1) translateY(-9%);-webkit-mask:linear-gradient(rgba(0,0,0,.2) 33%,#000 43%);mask:linear-gradient(rgba(0,0,0,.2) 33%,#000 43%)}} /* dimmer under the title */
 #dust{position:fixed;inset:0;width:100%;height:100%;z-index:7;pointer-events:none;image-rendering:pixelated}
-@media(max-width:700px){#brand{flex:1 0 100%}#top nav{order:3;flex-basis:100%;margin-inline:-4px;justify-content:space-between;gap:0;font-size:clamp(14px,4.25vw,17px)}#top nav button{padding:0 4px}#top nav button::after{left:4px;right:4px}#top{padding-block:4px 0;min-height:104px}}
+@media(max-width:700px){#brand{flex:1 0 auto}#top nav{order:3;flex-basis:100%;margin-inline:-4px;justify-content:space-between;gap:0;font-size:clamp(14px,4.25vw,17px)}#top nav button{padding:0 4px}#top nav button::after{left:4px;right:4px}#top{padding-block:4px 0;min-height:104px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
