@@ -1,4 +1,4 @@
-/* The year as a linear calendar: a row for each month, weekdays lined up in columns, the plan laid across it. In edit mode, days open a form and events can be dragged. */
+/* The year as a linear calendar: a row for each month, weekdays lined up in columns. It starts empty, and every event on it is one you added. In edit mode, days open a form and events can be dragged. */
 window.Year = (() => {
   const COLS = 37, KINDS = { rest: 'Rest', life: 'Life', study: 'Study', exam: 'Exams', research: 'Research', video: 'Videos', sport: 'Football' }, ORDER = Object.keys(KINDS);
   const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -6,19 +6,15 @@ window.Year = (() => {
   let root, grid, cells = [], bar, form, unsub, events = [], pick = 0, editing = false, open = null, drag = null, move = null, touch = false, wide = 30, size;
   const hidden = new Set();
 
-  /* ---- events: the plan, with what was changed on this page on top ---- */
-  const hash = s => { let h = 7; for (const c of s) h = (h * 31 + c.codePointAt()) >>> 0; return 'p' + h.toString(36); };
+  /* ---- events ---- */
   function gather() {
-    const all = new Map(YEAR.map(([k, a, b, t]) => [hash(k + a + t), { k, a, b, t }])), first = Store.DAYS[0].d, last = Store.DAYS.at(-1).d;
-    for (const { d, c } of Store.DAYS) for (const x of c) { const v = x.match(/^VIDEO (\d+): (.+)/); if (v) all.set('v' + v[1], { k: 'video', a: d, b: d, t: `${v[1]}: ${v[2]}` }); }
-    for (const [id, e] of Object.entries(Store.yearEdits())) all.set(id, { ...all.get(id), ...e });
+    const all = new Map(Object.entries(Store.yearEdits())), first = Store.DAYS[0].d, last = Store.DAYS.at(-1).d;
     if (move) all.set(move.ev.id, { ...all.get(move.ev.id), a: move.a, b: move.b }); // where it would land
     events = [...all].map(([id, e]) => ({ id, ...e })).filter(e => !e.gone && KINDS[e.k] && e.t && e.a <= e.b && e.a <= last && e.b >= first)
       .sort((x, y) => (x.a == x.b) - (y.a == y.b) || (x.k != 'rest' && x.k != 'life') - (y.k != 'rest' && y.k != 'life') || (x.a < y.a ? -1 : x.a > y.a ? 1 : 0));
   }
   const on = i => { const { d } = Store.DAYS[i]; return events.filter(e => !hidden.has(e.k) && e.a <= d && e.b >= d); };
   const when = (a, b) => { const s = d => date(d, { day: 'numeric', month: 'short' }); return a == b ? s(a) : `${s(a)} to ${s(b)}`; };
-  const name = e => (e.k == 'video' && /^\d/.test(e.t) ? 'Video ' : '') + e.t;
 
   // Places a month's events in lanes so that neither bars nor the names beside single days overlap.
   function lanes(items) {
@@ -26,13 +22,16 @@ window.Year = (() => {
     for (const e of items) { let n = ends.findIndex(t => t.every(([a, b]) => e.to < a || e.from > b)); if (n < 0) n = ends.push([]) - 1; ends[n].push([e.from, e.to]); e.lane = n; }
     return ends.length;
   }
-  function month(key, first, count) {
+  function place(key, first, count, wide) {
     const [y, m] = key.split('-'), off = (new Date(y, m - 1, 1).getDay() + 6) % 7 - 1, col = d => off + +d.slice(8); // Monday is column 0
     const start = Store.DAYS[first].d, last = Store.DAYS[first + count - 1].d, items = events.filter(e => !hidden.has(e.k) && e.a <= last && e.b >= start).map(e => {
-      const a = col(e.a < start ? start : e.a), b = col(e.b > last ? last : e.b), one = e.a == e.b, w = Math.min(6, Math.ceil((27 + e.t.length * 6.4) / wide)), flip = one && a + w > COLS; // a name takes the room it needs, up to six days
+      const a = col(e.a < start ? start : e.a), b = col(e.b > last ? last : e.b), one = e.a == e.b, w = Math.min(6, Math.ceil((27 + [...e.t].reduce((n, c) => n + (c > '\u2e80' ? 13 : 6.4), 0)) / wide)), flip = one && a + w > COLS; // a name takes the room it needs, up to six days
       return { ...e, one, flip, from: flip ? a - w + 1 : a, to: one && !flip ? a + w - 1 : b, l: e.a < start, r: e.b > last };
     });
-    const n = lanes(items);
+    return { off, items, n: lanes(items) };
+  }
+  function month(key, first, count) {
+    const y = key.slice(0, 4), { off, items, n } = place(key, first, count, wide), col = d => off + +d.slice(8);
     let h = `<div class="yr-m" style="--n:${n}"><b class="yr-n">${date(key + '-01', { month: 'short' }).slice(0, 3)}${y == '2027' ? '' : ` <small>${y}</small>`}</b>`;
     for (let c = 0; c < COLS; c++) if (c % 7 > 4) h += `<i class="yr-we" style="grid-column:${c + 2}"></i>`;
     for (let i = first; i < first + count; i++) { const c = col(Store.DAYS[i].d); h += `<button class="yr-d" data-i="${i}" data-c="${c}" tabindex="-1" style="grid-column:${c + 2}"><span>${+Store.DAYS[i].d.slice(8)}</span></button>`; }
@@ -41,26 +40,27 @@ window.Year = (() => {
   }
   // How wide a day is on this screen: names then take fewer days, so months need fewer lanes.
   const measure = () => (grid.clientWidth - parseFloat(getComputedStyle(root.firstElementChild).getPropertyValue('--name'))) / COLS;
+  const monthly = () => { const months = new Map(); Store.DAYS.forEach(({ d }, i) => { const m = months.get(d.slice(0, 7)); m ? m[1]++ : months.set(d.slice(0, 7), [i, 1]); }); return months; };
   function draw() {
     gather(); wide = measure();
-    const months = new Map(), held = grid.contains(document.activeElement);
-    Store.DAYS.forEach(({ d }, i) => { const m = months.get(d.slice(0, 7)); m ? m[1]++ : months.set(d.slice(0, 7), [i, 1]); });
+    const months = monthly(), held = grid.contains(document.activeElement);
     grid.innerHTML = `<div class="yr-m yr-h" aria-hidden="true"><b class="yr-n"></b>${Array.from({ length: COLS }, (_, c) => `<span${c % 7 > 4 ? ' class="we"' : ''}>${'MTWTFSS'[c % 7]}</span>`).join('')}</div>` + [...months].map(([key, [first, count]]) => month(key, first, count)).join('');
     cells = [...grid.querySelectorAll('.yr-d')]; refresh(); if (held) cells[pick].focus();
   }
 
   function mount(el) {
     root = el;
-    el.innerHTML = `<div class="yr"><div class="yr-top"><h1>2027</h1><div class="yr-k" role="group" aria-label="Show on the calendar">${ORDER.map(k => `<button class="k-${k}" data-k="${k}" aria-pressed="true">${KINDS[k]}</button>`).join('')}</div><button class="pill yr-ed" aria-pressed="false">Edit</button></div>
+    el.innerHTML = `<div class="yr"><div class="yr-top"><h1>2027</h1><div class="yr-k" role="group" aria-label="Show on the calendar">${ORDER.map(k => `<button class="k-${k}" data-k="${k}" aria-pressed="true">${KINDS[k]}</button>`).join('')}</div><button class="pill yr-ed" aria-pressed="false">Edit</button><button class="pill ghost yr-pr">Print</button></div>
       <div class="yr-box"><div class="yr-g" role="group" aria-label="Days of the year. Arrow keys move, Enter opens a day."></div></div>
       <div class="yr-bar"><div><b></b><p></p></div><button class="pill">Open this day</button></div>
       <dialog class="yr-f" aria-labelledby="yf-h"><form method="dialog"><h2 id="yf-h"></h2>
         <label for="yf-t">Name</label><input id="yf-t" maxlength="80" required autocomplete="off">
         <fieldset><legend>Kind</legend>${ORDER.map(k => `<label class="k-${k}"><input type="radio" name="yf-k" value="${k}"><span>${KINDS[k]}</span></label>`).join('')}</fieldset>
         <div class="yr-two"><div><label for="yf-a">First day</label><input id="yf-a" type="date" required></div><div><label for="yf-b">Last day</label><input id="yf-b" type="date" required></div></div>
-        <div class="yr-do"><button type="button" class="quiet" data-do="del">Delete</button><button type="button" class="pill ghost" data-do="no">Cancel</button><button class="pill">Save</button></div></form></dialog></div>`;
+        <div class="yr-do"><button type="button" class="quiet" data-do="del">Delete</button><button type="button" class="pill ghost" data-do="no">Cancel</button><button class="pill">Save</button></div></form></dialog>
+      <dialog class="yr-f yr-p" aria-labelledby="yp-h"><h2 id="yp-h">Print the calendar</h2><p>One landscape page at 600 dpi, on white. Print it at actual size.</p><div class="yr-do"><button class="pill ghost" data-size="">Cancel</button><button class="pill" data-size="A4">A4</button><button class="pill" data-size="A3">A3</button></div></dialog></div>`;
     size = new ResizeObserver(() => { if (Math.abs(measure() - wide) > .5 && !drag && !move) draw(); });
-    grid = el.querySelector('.yr-g'); bar = el.querySelector('.yr-bar'); form = el.querySelector('dialog');
+    grid = el.querySelector('.yr-g'); bar = el.querySelector('.yr-bar'); form = el.querySelector('dialog'); const paper = el.querySelector('.yr-p');
     const cell = e => e.target.closest('.yr-d')?.dataset.i, item = e => editing && events.find(x => x.id == e.target.closest('[data-e]')?.dataset.e);
     el.querySelector('.yr-k').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const { k } = b.dataset; hidden.delete(k) || hidden.add(k); b.setAttribute('aria-pressed', !hidden.has(k)); draw(); });
     el.querySelector('.yr-ed').addEventListener('click', e => { editing = !editing; e.target.textContent = editing ? 'Done' : 'Edit'; e.target.setAttribute('aria-pressed', editing); root.firstElementChild.classList.toggle('editing', editing); choose(pick); });
@@ -82,12 +82,12 @@ window.Year = (() => {
       const D = Store.DAYS, { ev, end, from } = move, at = Store.indexOf, clip = (v, lo, hi) => Math.max(lo, Math.min(hi, v)), x = at(ev.a), y = at(ev.b), by = clip(i - from, -x, D.length - 1 - y);
       const a = D[end == 'b' ? x : end ? clip(x + i - from, 0, y) : x + by].d, b = D[end == 'a' ? y : end ? clip(y + i - from, x, D.length - 1) : y + by].d;
       if (a == move.a && b == move.b) return;
-      move.a = a; move.b = b; draw(); const [h, p] = bar.firstElementChild.children; h.textContent = name(ev); p.textContent = when(a, b);
+      move.a = a; move.b = b; draw(); const [h, p] = bar.firstElementChild.children; h.textContent = ev.t; p.textContent = when(a, b);
     });
     const drop = keep => {
       if (!move) return; const { ev, a, b } = move, moved = a != ev.a || b != ev.b; move = null;
       if (!keep || !moved) { draw(); return keep && edit(ev); }
-      Store.setEvent(ev.id, { a, b }); App.toast(`${name(ev)}: ${when(a, b)}`, () => Store.setEvent(ev.id, { a: ev.a, b: ev.b }));
+      Store.setEvent(ev.id, { a, b }); App.toast(`${ev.t}: ${when(a, b)}`, () => Store.setEvent(ev.id, { a: ev.a, b: ev.b }));
     };
     grid.addEventListener('pointerup', e => { if (move?.id == e.pointerId) drop(true); });
     grid.addEventListener('pointercancel', () => drop(false));
@@ -109,6 +109,18 @@ window.Year = (() => {
       if (to) { choose(+to.dataset.i); to.focus(); }
     });
     bar.addEventListener('click', e => { const ev = item(e); if (ev) edit(ev); else if (e.target.closest('.pill')) editing ? edit(null, pick, pick) : App.open(pick, 0); });
+
+    /* ---- printing: what is on show, as a PDF ---- */
+    el.querySelector('.yr-pr').addEventListener('click', () => paper.showModal());
+    paper.addEventListener('click', async e => {
+      const { size } = e.target.dataset; if (size == '' || e.target == paper) return paper.close(); if (!size) return;
+      const all = paper.querySelectorAll('button'), was = e.target.textContent; for (const b of all) b.disabled = true; e.target.textContent = 'Making it…';
+      try {
+        const months = [...monthly()].filter(([k]) => k >= '2027').map(([k, [first, count]]) => ({ name: date(k + '-01', { month: 'short' }).slice(0, 3), days: count, ...place(k, first, count, 46) }));
+        const blob = await Print.pdf(size, months, ORDER.filter(k => events.some(e => e.k == k && !hidden.has(k))).map(k => [k, KINDS[k]])); await Print.save(blob, `Senso 2027 calendar ${size}.pdf`); paper.close();
+      } catch (err) { console.error(err); if (!/denied|declined|cancel/i.test(err?.code)) App.toast('The PDF didn’t save. Try again.'); }
+      finally { for (const b of all) b.disabled = false; e.target.textContent = was; }
+    });
 
     /* ---- the form ---- */
     const [t, a, b] = ['t', 'a', 'b'].map(x => form.querySelector('#yf-' + x));
@@ -139,13 +151,13 @@ window.Year = (() => {
     cells[pick].tabIndex = -1; cells[pick].classList.remove('pick'); pick = i; cells[i].tabIndex = 0; cells[i].classList.add('pick');
     const p = Math.round(Store.dayScore(i) * 100), [day, list] = bar.firstElementChild.children;
     day.textContent = date(Store.DAYS[i].d, LONG); bar.lastElementChild.textContent = editing ? 'Add an event' : 'Open this day';
-    list.innerHTML = [p ? p + '% done' : '', ...on(i).map(e => editing ? `<button data-e="${esc(e.id)}" aria-label="Change ${esc(name(e))}">${esc(name(e))}</button>` : esc(name(e)))].filter(Boolean).join(' · ');
+    list.innerHTML = [p ? p + '% done' : '', ...on(i).map(e => editing ? `<button data-e="${esc(e.id)}" aria-label="Change ${esc(e.t)}">${esc(e.t)}</button>` : esc(e.t))].filter(Boolean).join(' · ') || (events.length || editing ? '' : 'Nothing on the calendar yet. Press Edit to add something.');
   }
   function refresh() {
     const t = Store.todayIndex();
     cells.forEach((c, i) => {
       const p = Store.dayScore(i); c.style.setProperty('--p', p.toFixed(2)); i == t ? c.setAttribute('aria-current', 'date') : c.removeAttribute('aria-current');
-      c.setAttribute('aria-label', [date(Store.DAYS[i].d, LONG), p ? Math.round(p * 100) + '% done' : '', ...on(i).map(name)].filter(Boolean).join(', '));
+      c.setAttribute('aria-label', [date(Store.DAYS[i].d, LONG), p ? Math.round(p * 100) + '% done' : '', ...on(i).map(e => e.t)].filter(Boolean).join(', '));
     });
     choose(pick);
   }

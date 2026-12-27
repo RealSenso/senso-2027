@@ -1,18 +1,17 @@
 /* The plan, everything saved about it, and the numbers drawn from both. API: CONTRACT.md. */
 globalThis.Store = (() => {
-  const SECTIONS = [['m', 'Morning'], ['r', 'Research'], ['l', 'LeetCode'], ['s', 'Study'], ['e', 'Evening'], ['c', 'Content'], ['v', 'Spaced review'], ['h', 'Habits'], ['y', 'Yours']].map(([k, name]) => ({ k, name }));
+  const SECTIONS = [['h', 'Common tasks'], ['r', 'Research'], ['l', 'LeetCode'], ['s', 'Study'], ['c', 'Content'], ['v', 'Spaced review'], ['m', 'Fitness'], ['y', 'Yours']].map(([k, name]) => ({ k, name }));
   const HABITS = ['Up by 06:00', 'Breakfast', 'Lunch', 'Snack', 'Dinner', '3 litres of water', 'Milk at night', 'In bed by 22:45'];
   const BLANKS = { r: 3 }, PROBLEMS = 10, REST = 14, // LeetCode problems a day, and the days a skipped one stays away
-    WAIT = 500, KEY = 'senso27:', NONE = Object.freeze({}), BLANK = Object.freeze({ done: NONE, text: NONE, kg: null, pics: NONE, caps: NONE, skip: NONE });
+    WAIT = 500, KEY = 'senso27:', NONE = Object.freeze({}), BLANK = Object.freeze({ done: NONE, text: NONE, kg: null, pics: NONE, caps: NONE, skip: NONE, edit: NONE, gone: NONE });
 
   /* ---------- the plan ---------- */
   // days.json: `text` holds each string once, `lists` each task list once (as text indexes),
-  // `days` one record per day: [date, m, ms, e, es, s, v, c, unused], indexes into those two.
+  // `days` one record per day: [date, m, s, v, c], indexes into `lists`.
   let texts = [], lists = [];
-  const DAYS = [], LISTS = { m: 1, e: 3, s: 5, v: 6, c: 7 }, TEXTS = { ms: 2, es: 4 };
+  const DAYS = [], LISTS = { m: 1, s: 2, v: 3, c: 4 };
   class Day { constructor(rec) { this.d = rec[0]; this.rec = rec; } }
   for (const k in LISTS) Object.defineProperty(Day.prototype, k, { get() { return lists[this.rec[LISTS[k]]].map(n => texts[n]); } });
-  for (const k in TEXTS) Object.defineProperty(Day.prototype, k, { get() { return texts[this.rec[TEXTS[k]]]; } });
 
   const iso = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const serial = s => { const [y, m, d] = s.split('-'); return Date.UTC(y, m - 1, d) / 864e5; }; // UTC, so clock changes can't shift a day
@@ -42,8 +41,8 @@ globalThis.Store = (() => {
     for (const fn of subs) try { fn({ day, kind, remote }); } catch (e) { console.error(e); } // a broken view must not stop saving
   }
   function announce(ids, remote) {
-    const days = ids.map(indexOf).filter(i => i >= 0);
-    if (days.length) emit('day', days.length > 1 ? null : days[0], remote);
+    const days = ids.map(indexOf).filter(i => i >= 0), all = ids.includes('common');
+    if (all || days.length) emit('day', all || days.length > 1 ? null : days[0], remote);
     if (ids.includes('goals')) emit('goals', null, remote);
     if (ids.includes('year')) emit('year', null, remote);
     if (ids.some(id => id.startsWith('list-'))) emit('lists', null, remote);
@@ -52,7 +51,7 @@ globalThis.Store = (() => {
   function change(id, fn) {
     const was = doc(id); fn();
     const now = doc(id), i = indexOf(id);
-    states.delete(i); forget(i); statsCache.clear();
+    states.delete(i); forget(i); statsCache.clear(); if (id == 'common') tallies.clear();
     return !!(minus(was, now) || minus(now, was));
   }
   function patch(id, p) {
@@ -174,12 +173,12 @@ globalThis.Store = (() => {
   const has = i => !!DAYS[i] && (srv.has(DAYS[i].d) || pend.has(DAYS[i].d));
   function state(i) {
     if (!has(i)) return BLANK;
-    if (!states.has(i)) { const { done = NONE, text = NONE, kg = null, pics = NONE, caps = NONE, skip = NONE } = doc(DAYS[i].d); states.set(i, { done, text, kg, pics, caps, skip }); }
+    if (!states.has(i)) { states.set(i, { ...BLANK, ...doc(DAYS[i].d) }); }
     return states.get(i);
   }
   const hash = s => { let h = 7; for (const c of s) h = (h * 31 + c.codePointAt()) >>> 0; return h.toString(36); };
-  const sub = (i, k) => k == 'l' ? mixture(i) : ({ m: DAYS[i].ms, e: DAYS[i].es, v: 'closed book' })[k] ?? '';
-  const count = (i, k) => k == 'h' ? HABITS.length : LISTS[k] ? lists[DAYS[i].rec[LISTS[k]]].length : 0;
+  const sub = (i, k) => k == 'l' ? mixture(i) : ({ v: 'closed book', h: 'the same every day' })[k] ?? '';
+  const count = (i, k) => k == 'h' ? commons(i).length : LISTS[k] ? lists[DAYS[i].rec[LISTS[k]]].length : 0;
 
   /* ---------- LeetCode: ten problems a day, chosen from what is solved so far ---------- */
   // Nothing is stored but the ticks and skips: every day's list follows from the days before it. What wasn't solved carries over
@@ -227,31 +226,48 @@ globalThis.Store = (() => {
   }
   const skipProblem = (i, id, on) => patch(DAYS[i].d, { skip: { [id.slice(2)]: !!on } });
 
+  /* ---------- common tasks: one list for every day. A change holds for all days, a new or deleted task from its day on ---------- */
+  let fresh = null; // a common task just opened, not saved until it has words
+  function commons(i) {
+    const { d } = DAYS[i], saved = doc('common').items ?? NONE, out = HABITS.map(t => ({ id: 'h' + hash(t), t }));
+    for (const id of Object.keys(saved).filter(id => id.startsWith('h-')).sort((a, b) => saved[a].at - saved[b].at)) out.push({ id });
+    return out.map(x => ({ ...x, ...saved[x.id] })).filter(x => x.t && !(x.from > d) && !(x.gone && x.gone <= d));
+  }
+
   function rows(i, k) {
-    const { done, text } = state(i), seen = {}, out = [];
-    for (const line of k == 'h' ? HABITS : count(i, k) ? DAYS[i][k] : []) {
+    const { done, text, edit, gone } = state(i), seen = {}, out = [];
+    if (k == 'h') for (const { id, t } of commons(i)) out.push({ id, kind: 'task', text: t, note: '', placeholder: '' });
+    if (k == 'h' && fresh?.i == i && !out.some(r => r.id == fresh.id)) out.push({ id: fresh.id, kind: 'text', text: '', note: '', placeholder: 'A task for every day' });
+    for (const line of k != 'h' && count(i, k) ? DAYS[i][k] : []) {
       const [name, note = ''] = line.split('|'), h = k + hash(name), n = seen[h] = (seen[h] || 0) + 1;
-      out.push({ id: n > 1 ? h + '-' + n : h, kind: name.includes('____ kg') ? 'weight' : 'task', text: name.replace(/:? *____ kg/, ''), note, placeholder: '' });
+      const id = n > 1 ? h + '-' + n : h; if (gone[id]) continue;
+      out.push({ id, kind: name.includes('____ kg') ? 'weight' : 'task', text: edit[id] || name.replace(/:? *____ kg/, ''), note: edit[id] ? '' : note, placeholder: '' });
     }
     if (k == 'l') for (const { p, note } of problems(i)) out.push({ id: 'lc' + p.id, kind: 'task', text: p.title, note: p.of + ', ' + p.pattern.toLowerCase() + note, placeholder: '', url: p.url });
     let last = -1;
-    for (const o of [done, text]) for (const id in o) if (o[id] && id.startsWith(k + '_')) last = Math.max(last, +id.slice(2));
+    for (const o of [done, text, gone]) for (const id in o) if (o[id] && id.startsWith(k + '_')) last = Math.max(last, +id.slice(2));
     last = Math.max(k == 'y' ? last + 1 : last, (BLANKS[k] || 0) - 1, extra.get(i + k) ?? -1);
-    for (let n = 0; n <= last; n++) out.push({ id: k + '_' + n, kind: 'text', text: text[k + '_' + n] || '', note: '', placeholder: k == 'r' ? 'Research task' : 'Add your own' });
+    for (let n = 0; n <= last; n++) if (!gone[k + '_' + n]) out.push({ id: k + '_' + n, kind: 'text', text: text[k + '_' + n] || '', note: '', placeholder: k == 'r' ? 'Research task' : 'Add your own' });
     return out;
   }
   function addRow(i, k) {
     if (k == 'l') { more.set(i, (more.get(i) || 0) + 1); forget(i); emit('day', i, false); return rows(i, k).findLast(r => r.url).id; }
-    const all = rows(i, k), end = all.at(-1), n = end?.kind == 'text' ? +end.id.slice(2) : -1;
-    if (n >= (BLANKS[k] || 0) && !end.text && !state(i).done[end.id]) return end.id; // one is already waiting
+    if (k == 'h') { fresh = { i, id: 'h-' + newId(stamp()) }; emit('day', i, false); return fresh.id; }
+    const end = rows(i, k).at(-1), { done, text, gone } = state(i);
+    if (end?.kind == 'text' && +end.id.slice(2) >= (BLANKS[k] || 0) && !end.text && !done[end.id]) return end.id; // one is already waiting
+    const n = Math.max((BLANKS[k] || 0) - 1, extra.get(i + k) ?? -1, ...[done, text, gone].flatMap(Object.keys).filter(id => id.startsWith(k + '_')).map(id => +id.slice(2)));
     extra.set(i + k, n + 1); emit('day', i, false);
     return k + '_' + (n + 1);
   }
   const setDone = (i, id, on) => { if (!!state(i).done[id] != !!on) patch(DAYS[i].d, { done: { [id]: !!on } }); };
   function setText(i, id, s) {
+    if (id.startsWith('h-')) return patch('common', { items: { [id]: s.trim() || doc('common').items?.[id] ? { t: s, from: DAYS[i].d, at: doc('common').items?.[id]?.at ?? stamp() } : {} } });
     if (id[0] != 'y') extra.set(i + id[0], Math.max(extra.get(i + id[0]) ?? -1, +id.slice(2))); // clearing a row must not remove it under the cursor
     if ((state(i).text[id] || '') !== s) patch(DAYS[i].d, { text: { [id]: s } });
   }
+  const isCommon = id => id[0] == 'h' && id[1] != '_';
+  const editTask = (i, id, t) => isCommon(id) ? patch('common', { items: { [id]: { t } } }) : patch(DAYS[i].d, { edit: { [id]: t } });
+  const deleteTask = (i, id, on) => isCommon(id) ? patch('common', { items: { [id]: { gone: on ? DAYS[i].d : '' } } }) : patch(DAYS[i].d, { gone: { [id]: !!on } });
   function setWeight(i, kg) {
     kg = kg > 0 && Number.isFinite(+kg) ? +kg : null;
     if (kg == null && state(i).kg == null) return;
@@ -309,7 +325,7 @@ globalThis.Store = (() => {
     if (!has(i)) return 0;
     let d = 0, n = 0;
     for (const { k } of SECTIONS) { const s = score(i, k); d += s.done; n += s.total; }
-    return d / n; // habits always count, so n is never 0
+    return n ? d / n : 0;
   }
   function stats(range) {
     const key = range + iso();
@@ -357,7 +373,7 @@ globalThis.Store = (() => {
   const editItem = (list, id, p) => patch(list, { items: { [id]: p } });
 
   return {
-    DAYS, SECTIONS, load, indexOf, todayIndex, startIndex, sub, rows, state, has, setDone, setText, setWeight, addRow, skipProblem, addPhoto, setPhoto, setCaption, photo, dropPhoto, score, dayScore, stats, goals, setGoal,
+    DAYS, SECTIONS, load, indexOf, todayIndex, startIndex, sub, rows, state, has, setDone, setText, editTask, deleteTask, setWeight, addRow, skipProblem, addPhoto, setPhoto, setCaption, photo, dropPhoto, score, dayScore, stats, goals, setGoal,
     lists: allLists, addList, addItem, yearEdits, setEvent,
     removeList: id => patch(id, { gone: true }), restoreList: id => patch(id, { gone: false }),
     setItem: (list, id, on) => editItem(list, id, { on: !!on }), removeItem: (list, id) => editItem(list, id, { gone: true }), restoreItem: (list, id) => editItem(list, id, { gone: false }),

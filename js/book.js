@@ -3,8 +3,8 @@
    so the real inputs are never copied. */
 window.Book = (() => {
   const { PI, min, max, abs, sin, cos, sqrt, exp, round } = Math;
-  const END = 9, P = 2200, R = 12, EDGE = 10, N = 160; // P matches the CSS perspective, R the page corner
-  const HOURS = [8.5, 12, 14, 17, 20, 21, 22]; // when Research, LeetCode, Study, Evening, Content, Spaced review and Habits begin
+  const END = Store.SECTIONS.length, P = 2200, R = 12, EDGE = 10, N = 160; // P matches the CSS perspective, R the page corner
+  const HOURS = [8.5, 12, 14, 20, 21]; // when Research, LeetCode, Study, Content and Spaced review begin
   const clamp = (v, a, b) => min(b, max(a, v)), mix = (a, b, t) => a + (b - a) * t, ease = t => t < .5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2;
   const svg = (box, inner, cls = '') => `<svg class="${cls}" viewBox="0 0 ${box}" aria-hidden="true">${inner}</svg>`;
   const rays = (n, c, a, b) => Array.from({ length: n }, (_, i) => { const x = cos(i / n * 2 * PI), y = sin(i / n * 2 * PI); return `M${(c + x * a).toFixed(2)} ${(c + y * a).toFixed(2)}L${(c + x * b).toFixed(2)} ${(c + y * b).toFixed(2)}`; }).join('');
@@ -13,8 +13,10 @@ window.Book = (() => {
   const chev = d => svg('20 20', `<path d="${d}"/>`);
   const fmt = (iso, o) => { const [y, m, d] = iso.split('-'); return new Date(y, m - 1, d).toLocaleDateString('en-GB', o); };
 
-  const POLA = `<figure class="pola" hidden><div class="shot"><img hidden><button class="snap">Add a photo</button><button class="drop" aria-label="Remove this photo">Remove</button></div><figcaption><i></i><i></i><i></i><div class="cap" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="Lines under the photo" data-ph="Write a few lines"></div></figcaption></figure>`;
-  const SPREAD = `<article class="sp" hidden><div class="pl"><canvas></canvas><div class="call"><small></small><p></p>${svg('120 104', '<path/><circle r="3.4"/>')}</div><div class="panel">${svg('268 150', `<path d="${PANEL}"/>`)}<small></small><b></b></div>${svg('1 1', `<path d="${rays(28, 0, 62, 96)}"/>`, 'burst')}<button class="plus">Add a photo</button>${POLA.repeat(3)}</div>
+  const PEN = svg('20 20', '<path d="M4 16l.8-3.4L13.2 4.2l2.6 2.6L7.4 15.2z"/>'), BIN = svg('20 20', '<path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/>');
+  const TOOLS = `<span class="tools"><button class="pen">${PEN}</button><button class="bin">${BIN}</button></span>`;
+  const POLA = `<figure class="pola" hidden><div class="shot"><img hidden><button class="snap" aria-label="Add a photo">+</button><button class="trim">Crop</button><button class="drop" aria-label="Remove this photo">Remove</button></div><figcaption><i></i><i></i><i></i><div class="cap" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="Lines under the photo" data-ph="Write a few lines"></div></figcaption></figure>`;
+  const SPREAD = `<article class="sp" hidden><div class="pl"><canvas></canvas><div class="call"><small></small><p></p>${svg('120 104', '<path/><circle r="3.4"/>')}</div><div class="panel">${svg('268 150', `<path d="${PANEL}"/>`)}<small></small><b></b></div>${svg('1 1', `<path d="${rays(28, 0, 62, 96)}"/>`, 'burst')}<button class="plus" aria-label="Add a photo">+</button>${POLA.repeat(3)}</div>
     <div class="pr"><canvas></canvas><div class="text"><p class="meta"><span></span><span></span></p><h1 tabindex="-1"></h1><p class="sub"></p><div class="list"></div></div></div></article>`;
   const COVER = `<button class="front" aria-label="Senso 2027. Open the book"><span class="foil"></span><span class="foil"></span><span class="title"><svg viewBox="0 0 200 112" aria-hidden="true"><defs><linearGradient id="bk-foil" x2="1" y2=".6"><stop stop-color="#b98c35"/><stop offset=".4" stop-color="#f3da94"/><stop offset=".7" stop-color="#c3943c"/><stop offset="1" stop-color="#ecce80"/></linearGradient></defs><path d="M64 76a36 36 0 0 1 72 0z" fill="url(#bk-foil)"/><path d="${Array.from({ length: 13 }, (_, i) => { const a = PI * (1 + (i + .5) / 13), b = i % 2 ? 60 : 68; return `M${100 + cos(a) * 45} ${76 + sin(a) * 45}L${100 + cos(a) * b} ${76 + sin(a) * b}`; }).join('')}M14 82H186M38 90H92M100 90H168M60 98H140M80 106H122" stroke="url(#bk-foil)" stroke-width="2.6" stroke-linecap="round" fill="none"/></svg><span>Senso</span><i>2027</i><small>A year in 365 days</small></span></button><div class="in"></div>`;
 
@@ -36,11 +38,16 @@ window.Book = (() => {
   function rowEl(r) {
     const e = document.createElement(r.kind == 'text' ? 'div' : 'label'); e.className = 'row'; e.dataset.id = r.id; e.dataset.kind = r.kind;
     const box = '<input type="checkbox">' + TICK;
-    e.innerHTML = r.kind == 'text' ? `<label>${box}</label><input type="text" class="ln" maxlength="200" autocomplete="off">`
-      : box + `<span class="tx"><b></b><small></small></span>${r.url ? '<button class="skip">Skip</button>' : ''}` + (r.kind == 'weight' ? '<input type="number" class="kg" step="0.1" min="30" max="150" inputmode="decimal" placeholder="kg" aria-label="Weight in kilograms">' : '');
-    if (r.kind == 'text') { e.lastChild.placeholder = r.placeholder; e.lastChild.setAttribute('aria-label', r.placeholder); }
-    else { const a = r.url ? e.querySelector('b').appendChild(document.createElement('a')) : e.querySelector('b'); if (r.url) { a.href = r.url; a.target = '_blank'; a.rel = 'noopener'; e.classList.add('prob'); e.querySelector('[type=checkbox]').setAttribute('aria-label', 'Solved: ' + r.text); e.querySelector('.skip').setAttribute('aria-label', 'Skip ' + r.text); } a.textContent = r.text; e.querySelector('small').textContent = r.note; if (!r.note) e.querySelector('small').remove(); }
+    e.innerHTML = r.kind == 'text' ? `<label>${box}</label><input type="text" class="ln" maxlength="200" autocomplete="off">` + TOOLS
+      : box + `<span class="tx"><b></b><small></small></span>${r.url ? '<button class="skip">Skip</button>' : TOOLS}` + (r.kind == 'weight' ? '<input type="number" class="kg" step="0.1" min="30" max="150" inputmode="decimal" placeholder="kg" aria-label="Weight in kilograms">' : '');
+    if (r.kind == 'text') { const f = e.querySelector('.ln'); f.placeholder = r.placeholder; f.setAttribute('aria-label', r.placeholder); e.querySelector('.pen').remove(); }
+    else { const a = r.url ? e.querySelector('b').appendChild(document.createElement('a')) : e.querySelector('b'); if (r.url) { a.href = r.url; a.target = '_blank'; a.rel = 'noopener'; e.classList.add('prob'); e.querySelector('[type=checkbox]').setAttribute('aria-label', 'Solved: ' + r.text); e.querySelector('.skip').setAttribute('aria-label', 'Skip ' + r.text); } name(e, r); }
     return e;
+  }
+  function name(e, r) {
+    const b = e.querySelector('b a') ?? e.querySelector('b'), small = e.querySelector('small');
+    if (b.textContent != r.text) b.textContent = r.text; if (small.textContent != r.note) small.textContent = r.note; small.hidden = !r.note;
+    e.querySelector('.pen')?.setAttribute('aria-label', 'Edit ' + r.text); e.querySelector('.bin')?.setAttribute('aria-label', 'Delete ' + r.text);
   }
   // Keyed update: a row being typed in is never moved, rebuilt or overwritten.
   function syncRows(list, s) {
@@ -49,9 +56,10 @@ window.Book = (() => {
     for (const r of Store.rows(s.day, k)) {
       let row = e;
       if (e?.dataset.id != r.id) { row = list.querySelector(`[data-id="${CSS.escape(r.id)}"]`) || rowEl(r); list.insertBefore(row, e); } else e = e.nextElementSibling;
+      if (row.dataset.kind != r.kind) { if (row.contains(focus)) continue; const now = rowEl(r); row.replaceWith(now); row = now; }
       const box = row.querySelector('[type=checkbox]'), field = row.querySelector('.ln,.kg'), on = !!state.done[r.id];
       box.checked = on;
-      if (r.kind == 'text') box.setAttribute('aria-label', 'Done: ' + (r.text || r.placeholder));
+      if (r.kind == 'text') { box.setAttribute('aria-label', 'Done: ' + (r.text || r.placeholder)); row.querySelector('.bin').setAttribute('aria-label', 'Delete ' + (r.text || 'this empty line')); } else name(row, r);
       const v = r.kind == 'text' ? r.text : String(state.kg ?? '');
       if (field && field != focus && field.value != v) field.value = v;
     }
@@ -94,12 +102,12 @@ window.Book = (() => {
       }
       if (p.img.getAttribute('src') != src) src ? p.img.src = src : p.img.removeAttribute('src');
       p.img.hidden = !id; p.img.alt = id ? `Photo ${i + 1}, ${s.h1.textContent}, ${s.meta[0].textContent}` : '';
-      p.snap.hidden = !!id; p.drop.hidden = !id;
+      p.snap.hidden = !!id; p.drop.hidden = p.trim.hidden = !id;
       if (p.cap != document.activeElement && p.cap.textContent != text) p.cap.textContent = text;
     });
     const wait = adding.has(s.day + key(s.page));
     s.plus.hidden = s.polas.every(p => !p.el.hidden); s.plus.disabled = wait;
-    s.plus.textContent = wait ? 'Adding…' : s.polas.some(p => !p.el.hidden) ? 'Add another photo' : 'Add a photo';
+    s.plus.textContent = wait ? '…' : '+'; s.plus.setAttribute('aria-label', wait ? 'Adding the photo' : s.polas.some(p => !p.el.hidden) ? 'Add another photo' : 'Add a photo');
     if (!moved) return;
     s.el.classList.toggle('shift', !quiet && !App.calm); place(s); // the others slide over to make room
     if (!quiet) for (const p of come) puff(p, true);
@@ -167,11 +175,10 @@ window.Book = (() => {
     const wait = d + key(page); adding.add(wait); polaroids(cur);
     try {
       let b; try { b = await createImageBitmap(file); } catch { return App.toast('That file can’t be opened as a photo here. Try a JPEG or PNG.'); }
-      // Redrawn smaller, which also drops the location a phone writes into its photos.
-      const f = min(1, 1000 / max(b.width, b.height)), c = document.createElement('canvas'), g = c.getContext('2d'); c.width = max(1, round(b.width * f)); c.height = max(1, round(b.height * f));
-      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(b, 0, 0, c.width, c.height); b.close();
-      const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .85)); c.width = 0;
-      await Store.addPhoto(d, k, blob);
+      const blob = await Crop(b), old = Store.state(d).pics[k]; b.close(); if (!blob) return;
+      await Store.addPhoto(d, k, blob); if (!old) return;
+      const id = Store.state(d).pics[k]; App.toast('Photo cropped', () => { if (Store.state(d).pics[k] == id) Store.setPhoto(d, k, old); }); // file was the photo already here
+      setTimeout(() => { const now = Store.state(d).pics[k]; Store.dropPhoto(now == old ? id : old).catch(() => {}); }, 7000);
     } catch (e) { console.error(e); App.toast(e?.code == 'quota_or_state' ? 'Photo storage is full. Remove a few and try again.' : 'The photo didn’t save. Try again.'); }
     finally { adding.delete(wait); if (cur.page >= 0) polaroids(cur); }
   }
@@ -508,7 +515,7 @@ window.Book = (() => {
     [stage, vol, ground, cover, front, cast, leaf, dots, date, stat, now] = ['.stage', '.vol', '.ground', '.cover', '.front', '.cast', '.leaf', '.dots', '[type=date]', '.stat', '.now'].map($);
     lg = leaf.getContext('2d');
     const half = e => { const cv = e.querySelector('canvas'); return { el: e, cv, g: cv.getContext('2d') }; };
-    sp = [...root.querySelectorAll('.sp')].map(e => { const f = c => e.querySelector(c); return { el: e, L: half(f('.pl')), R: half(f('.pr')), h1: f('h1'), sub: f('.sub'), list: f('.list'), meta: f('.meta').children, small: f('.panel small'), big: f('.panel b'), next: f('.call').children, burst: f('.burst'), lead: f('.call path'), tip: f('.call circle'), plus: f('.plus'), polas: [...e.querySelectorAll('.pola')].map(el => ({ el, img: el.querySelector('img'), snap: el.querySelector('.snap'), drop: el.querySelector('.drop'), cap: el.querySelector('.cap') })), day: 0, page: -1, p: 0, to: 0, tall: .5, still: null }; });
+    sp = [...root.querySelectorAll('.sp')].map(e => { const f = c => e.querySelector(c); return { el: e, L: half(f('.pl')), R: half(f('.pr')), h1: f('h1'), sub: f('.sub'), list: f('.list'), meta: f('.meta').children, small: f('.panel small'), big: f('.panel b'), next: f('.call').children, burst: f('.burst'), lead: f('.call path'), tip: f('.call circle'), plus: f('.plus'), polas: [...e.querySelectorAll('.pola')].map(el => ({ el, img: el.querySelector('img'), snap: el.querySelector('.snap'), drop: el.querySelector('.drop'), trim: el.querySelector('.trim'), cap: el.querySelector('.cap') })), day: 0, page: -1, p: 0, to: 0, tall: .5, still: null }; });
     [cur, alt] = sp;
     for (let i = 0; i < 2; i++) { const cv = document.createElement('canvas'); txt.push({ cv, g: cv.getContext('2d') }); }
 
@@ -524,8 +531,24 @@ window.Book = (() => {
       else if (b.matches('.add')) add();
       else if (b.matches('.plus,.snap')) { const i = b == cur.plus ? cur.polas.findIndex(p => p.el.hidden) : nth(b); aim = [cur.day, cur.page, slot(key(cur.page), i)]; file.value = ''; file.click(); }
       else if (b.matches('.drop')) unsnap(nth(b));
+      else if (b.matches('.trim')) { const i = nth(b); snap(cur.polas[i].img, cur.day, cur.page, slot(key(cur.page), i)); }
+      else if (b.matches('.pen')) reword(b.closest('.row'));
+      else if (b.matches('.bin')) remove(b.closest('.row'));
       else if (b.matches('.skip')) { const d = cur.day, row = b.closest('.row'), id = row.dataset.id; (row.nextElementSibling?.querySelector('.skip') ?? cur.h1).focus({ preventScroll: true }); Store.skipProblem(d, id, true); App.toast('Skipped for two weeks', () => Store.skipProblem(d, id, false)); }
     });
+    // A task is reworded in place: Enter or leaving the field saves, Escape puts it back.
+    function reword(row) {
+      const tx = row.querySelector('.tx'), f = document.createElement('input'), note = tx.querySelector('small').textContent; f.className = 'ed'; f.maxLength = 300; f.autocomplete = 'off';
+      f.value = f.was = tx.querySelector('b').textContent + (note ? ', ' + note : ''); f.day = cur.day; f.setAttribute('aria-label', 'Task'); tx.hidden = true; tx.after(f); row.classList.add('busy'); f.focus(); f.setSelectionRange(f.value.length, f.value.length);
+    }
+    function reworded(f, keep) {
+      if (f.over) return; f.over = true; const row = f.closest('.row'), t = f.value.trim(); f.remove(); row.querySelector('.tx').hidden = false; row.classList.remove('busy');
+      if (keep && t && t != f.was) Store.editTask(f.day, row.dataset.id, t); else if (keep && !t) remove(row, f.day);
+    }
+    function remove(row, d = cur.day) {
+      const { id } = row.dataset, common = key(cur.page) == 'h'; (row.nextElementSibling?.querySelector('.bin') ?? cur.h1).focus({ preventScroll: true });
+      Store.deleteTask(d, id, true); App.toast(common ? 'Deleted from this day on' : 'Task deleted', () => Store.deleteTask(d, id, false));
+    }
     const nth = e => cur.polas.findIndex(p => p.el.contains(e));
     let aim; const file = $('.file'); file.addEventListener('change', () => { if (file.files[0]) snap(file.files[0], ...aim); });
     root.addEventListener('change', e => {
@@ -536,8 +559,9 @@ window.Book = (() => {
     });
     root.addEventListener('beforeinput', e => { if (e.target.matches('.cap') && e.inputType.startsWith('insert') && e.target.textContent.length >= 400) e.preventDefault(); });
     root.addEventListener('input', e => { if (e.target.matches('.cap')) { const c = e.target; if (!c.textContent.trim()) c.textContent = ''; return Store.setCaption(cur.day, slot(key(cur.page), nth(c)), c.textContent); } if (e.target.matches('.ln')) Store.setText(cur.day, e.target.closest('.row').dataset.id, e.target.value); });
-    root.addEventListener('focusout', e => { if (e.target.matches('.cap') && shown && !mv) setTimeout(() => { if (cur.page >= 0) polaroids(cur); }); if (e.target == date) date.value = Store.DAYS[at().day].d; });
+    root.addEventListener('focusout', e => { if (e.target.matches('.ed')) reworded(e.target, true); if (e.target.matches('.ln') && shown && !mv) setTimeout(() => { if (cur.page >= 0 && cur.page < END) sync(cur); }); if (e.target.matches('.cap') && shown && !mv) setTimeout(() => { if (cur.page >= 0) polaroids(cur); }); if (e.target == date) date.value = Store.DAYS[at().day].d; });
     root.addEventListener('keydown', e => {
+      if (e.target.matches('.ed')) { if (e.key == 'Enter' || e.key == 'Escape') { e.preventDefault(); const row = e.target.closest('.row'); reworded(e.target, e.key == 'Enter'); row.querySelector('.pen')?.focus({ preventScroll: true }); } return; }
       if (e.key != 'Enter' || !e.target.matches('.ln,.kg')) return;
       e.preventDefault(); if (e.target.matches('.kg')) return e.target.blur();
       const all = [...cur.list.querySelectorAll('.ln')], n = all[all.indexOf(e.target) + 1];

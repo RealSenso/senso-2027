@@ -6,7 +6,7 @@
 .yr-k button{min-height:40px;padding:0 8px}
 .yr-k button::before{content:"";display:inline-block;width:11px;height:11px;border-radius:3px;background:var(--c);box-shadow:0 0 0 1.5px var(--c);margin-right:8px}
 .yr-k [aria-pressed=false]{opacity:.62;text-decoration:line-through}.yr-k [aria-pressed=false]::before{background:none}
-.yr-ed{margin-left:auto}.yr .pill{background:#f4effa;color:#1a1530}.yr .pill.ghost{background:none;color:inherit}
+.yr-ed{margin-left:auto}.yr-pr{margin-left:-14px}.yr-p p{margin:0 0 18px;font-size:17px}.yr-p button:disabled{opacity:.6;cursor:progress}.yr .pill{background:#f4effa;color:#1a1530}.yr .pill.ghost{background:none;color:inherit}
 .yr-box{flex:1;display:flex;overflow-x:auto;border-radius:10px;background:color-mix(in srgb,var(--veil) 82%,transparent);box-shadow:0 0 0 1px var(--line)}
 .yr-g{flex:1;min-width:1180px;display:flex;flex-direction:column}.yr-g>.yr-m:not(.yr-h){flex:1 0 auto}
 .yr-m{display:grid;position:relative;grid-template-columns:var(--name) repeat(37,minmax(0,1fr));grid-template-rows:19px repeat(var(--n),16px) minmax(2px,1fr);min-height:38px;border-top:1px solid var(--line)}
@@ -49,7 +49,7 @@
 .yr-two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .yr-do{display:flex;gap:10px;justify-content:flex-end;margin-top:6px}.yr-do .quiet{margin-right:auto;font-size:16px}
 @media(max-width:700px){.yr{--name:46px}.yr-n{padding-left:8px;font-size:18px}.yr-bar b{font-size:24px;flex-basis:100%}.yr-bar p{font-size:15px}.yr-f{padding:20px}}
-@media(min-width:1270px){ /* the labels and Edit share the strip between the brand and the page links */
+@media(min-width:1360px){ /* the labels and Edit share the strip between the brand and the page links */
   .yr-top{position:relative;height:44px;margin:-52px 375px 8px 168px;padding:0;flex-wrap:nowrap}.yr{min-height:calc(100svh - 60px)}
   .yr h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .yr-k{flex-wrap:nowrap;white-space:nowrap}.yr-ed{margin-left:0}

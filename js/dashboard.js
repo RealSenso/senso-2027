@@ -1,10 +1,10 @@
-/* The book pulled apart: nine sheets float between the covers, and finished work closes the stack. */
+/* The book pulled apart: one sheet per section floats between the covers, and finished work closes the stack. */
 window.Dashboard = (() => {
-  // plates run top to bottom: 0 front cover, 1..9 sheets, 10 back cover
-  const N = 11, DEPTH = 1700, RAD = Math.PI / 180, SPIN = -32, TILT = 51;
+  // plates run top to bottom: 0 front cover, then a sheet per section, then the back cover
+  const COUNT = Store.SECTIONS.length, N = COUNT + 2, DEPTH = 1700, RAD = Math.PI / 180, SPIN = -32, TILT = 51;
   const RANGES = [[7, '7 days'], [30, '30 days'], ['all', 'All']], SPAN = { 7: 'in the last 7 days', 30: 'in the last 30 days', all: 'so far' };
   const cx = Math.cos(SPIN * RAD), cy = -Math.sin(SPIN * RAD); // "sideways on screen" in the plates' own plane
-  const side = i => i % 2 ? -1 : 1, sheet = i => i > 0 && i < 10;
+  const side = i => i % 2 ? -1 : 1, sheet = i => i > 0 && i <= COUNT;
   const arr = () => new Float32Array(N);
   const apart = arr(), vel = arr(), goal = arr(), out = arr(), lift = arr(), z = arr(), X = arr(), Y = arr(), R = arr(), want = arr(), drawn = arr();
   const pins = Array.from({ length: N }, () => ({ x: 0, y: 0 })), ends = Array.from({ length: N }, () => ({ x: 0, y: 0 })); // callout end and sheet end of each line
@@ -31,7 +31,7 @@ window.Dashboard = (() => {
     const q = s => el.querySelector(s), all = s => [...el.querySelectorAll(s)];
     hero = q('.db-hero'); stage = q('.db-stage'); cam = q('.db-cam'); plates = all('.db-pl'); shades = all('.db-shade'); canvases = all('.db-pl canvas');
     calls = all('.db-calls button'); wires = all('.db-wires > path'); days = q('.db-days');
-    counts = [q('.db-head span'), ...all('.db-pc'), ...all('.db-figs b')].map((e, i) => ({ e, v: 0, to: 0, unit: i < 10 ? '%' : '', band: i > 9, shown: -1 }));
+    counts = [q('.db-head span'), ...all('.db-pc'), ...all('.db-figs b')].map((e, i) => ({ e, v: 0, to: 0, unit: i <= COUNT ? '%' : '', band: i > COUNT, shown: -1 }));
 
     const over = e => { if (!(drag?.on && drag.moved)) setHover(+(e.target.closest('[data-n]')?.dataset.n ?? -1)); };
     hero.addEventListener('pointerover', over); hero.addEventListener('focusin', over);
@@ -60,7 +60,7 @@ window.Dashboard = (() => {
     if (!sheet(n)) n = -1; if (n == hover) return;
     hover = n; hero.classList.toggle('db-pick', n > 0);
     for (let i = 0; i < N; i++) plates[i].classList.toggle('db-lit', i == n);
-    for (let i = 0; i < 9; i++) { calls[i].classList.toggle('db-lit', i + 1 == n); wires[i].classList.toggle('db-lit', i + 1 == n); }
+    for (let i = 0; i < COUNT; i++) { calls[i].classList.toggle('db-lit', i + 1 == n); wires[i].classList.toggle('db-lit', i + 1 == n); }
     App.wake();
   }
 
@@ -83,14 +83,14 @@ window.Dashboard = (() => {
       b.querySelector('.db-of').textContent = total ? `${done} of ${total} done` : empty ? 'not started' : 'nothing added yet';
       const v = b.querySelector('svg'); v.setAttribute('viewBox', '0 0 100 24'); v.firstChild.setAttribute('d', bars(series));
     });
-    goal[0] = goal[10] = 1 - sum / (planned || 1); counts[0].to = pct(s.overall);
-    const [a, b] = hero.querySelector('.db-head').children; b.textContent = empty ? 'pieces' : 'in place'; if (empty) a.textContent = 'All in'; for (let i = 0; i < 10; i++) counts[i].shown = -1;
+    goal[0] = goal[N - 1] = 1 - sum / (planned || 1); counts[0].to = pct(s.overall);
+    const [a, b] = hero.querySelector('.db-head').children; b.textContent = empty ? 'pieces' : 'in place'; if (empty) a.textContent = 'All in'; for (let i = 0; i <= COUNT; i++) counts[i].shown = -1;
     hero.querySelector('.db-foot p').textContent = empty ? 'Nothing is ticked yet. Every task you tick brings the book together.' : `${D} of ${T} tasks done ${SPAN[range]}. ${T && D == T ? 'Every sheet is in and the book is closed.' : 'The sheets furthest out have the most left.'}`;
     band(); App.wake();
   }
   function band() {
     const s = Store.stats('all'), last = Store.stats(30).daily, full = { weekday: 'long', day: 'numeric', month: 'long' };
-    [s.streak, s.leetcode, s.perfect, s.goals].forEach((v, i) => { counts[10 + i].to = v; });
+    [s.streak, s.leetcode, s.perfect, s.goals].forEach((v, i) => { counts[COUNT + 1 + i].to = v; });
     const say = root.querySelectorAll('.db-figs p'); say[0].textContent = `${s.streak == 1 ? 'day' : 'days'} in a row over half done`; say[2].textContent = `${s.perfect == 1 ? 'day' : 'days'} fully done`;
     const wk = s.leetWeekly, top = Math.max(1, ...wk.map(w => w.n)), weeks = root.querySelector('.db-weeks');
     weeks.setAttribute('aria-label', wk.length ? `Per week: ${wk.map(w => w.n).join(', ')}` : 'No weeks yet');
@@ -108,7 +108,7 @@ window.Dashboard = (() => {
   function layout() {
     W = stage.clientWidth; H = stage.clientHeight; if (!W) return;
     wide = innerWidth >= 960; ph = Math.round(Math.min(H * .6, wide ? (W - 500) / 2.25 : W / 2.05)); pw = Math.round(ph * .75);
-    slip = ph * .37; gap = Math.max(10, (H * .88 - ph * .78) / 7.9);
+    slip = ph * .37; gap = Math.max(10, (H * .88 - ph * .78) / (COUNT - 1.1));
     cam.style.setProperty('--w', pw + 'px'); cam.style.setProperty('--h', ph + 'px');
     const k = Math.min(1.5, devicePixelRatio), w = Math.round(pw * k), h = Math.round(ph * k);
     for (const c of canvases) if (c.width != w || c.height != h) { c.width = w; c.height = h; drawn.fill(-1); }
@@ -118,7 +118,7 @@ window.Dashboard = (() => {
   /* ---- one thumbnail a frame, only for sheets whose progress changed ---- */
   const look = { t: 4, p: 0, px: 1 };
   function paint() {
-    for (let i = 1; i < 10; i++) {
+    for (let i = 1; i <= COUNT; i++) {
       if (Math.abs(want[i] - drawn[i]) < .004) continue;
       const c = canvases[i - 1], key = Store.SECTIONS[i - 1].k, g = c.getContext('2d'); if (!c.width) return false;
       look.p = want[i]; look.px = c.height / 520; drawn[i] = want[i];
@@ -146,7 +146,7 @@ window.Dashboard = (() => {
       else if (age > .45 + i * .045) { vel[i] += ((goal[i] - apart[i]) * 46 - vel[i] * 9.5) * dt; apart[i] += vel[i] * dt; }
       out[i] += ((i == hover ? 1 : 0) - out[i]) * e8; lift[i] += ((hover < 0 || i == hover ? 0 : i < hover ? 26 : -10) - lift[i]) * e8;
     }
-    z[10] = 0; for (let i = 9; i >= 0; i--) z[i] = z[i + 1] + (i % 9 ? 3.2 : 7) + gap * Math.max(0, apart[i]) * (1 + breath * .014);
+    z[N - 1] = 0; for (let i = COUNT; i >= 0; i--) z[i] = z[i + 1] + (i % COUNT ? 3.2 : 7) + gap * Math.max(0, apart[i]) * (1 + breath * .014);
     const mid = z[0] / 2;
     for (let i = 0; i < N; i++) {
       const s = sheet(i) ? side(i) * (slip * apart[i] + out[i] * (30 + 46 * (1 - apart[i]))) : 0;
@@ -165,7 +165,7 @@ window.Dashboard = (() => {
     const ca = Math.cos(a), sa = Math.sin(a), ct = Math.cos(t), st = Math.sin(t);
     for (let first = 1; first < 3; first++) {
       const s = side(first); let above = -1e9, edge = -1e9;
-      for (let i = first; i < 10; i += 2) {
+      for (let i = first; i <= COUNT; i += 2) {
         const b = a + R[i] * RAD, cx0 = X[i] * ca - Y[i] * sa, cy0 = X[i] * sa + Y[i] * ca, h = z[i] - mid + lift[i], q = ends[i];
         // the pin sits on the outer edge, sliding toward the viewer until it is below the pin above it: that is what keeps the lines apart
         for (let turn = .42; turn < 1.5; turn += .03) {
@@ -176,7 +176,7 @@ window.Dashboard = (() => {
         }
         above = q.y; edge = Math.max(edge, q.x * s);
       }
-      for (let i = first; i < 10; i += 2) {
+      for (let i = first; i <= COUNT; i += 2) {
         const p = pins[i], q = ends[i], bend = Math.min(edge + 12, p.x * s - 26) * s;
         wires[i - 1].setAttribute('d', `M${p.x - s * 8} ${p.y}L${bend.toFixed(1)} ${q.y.toFixed(1)}H${q.x.toFixed(1)}`);
       }
