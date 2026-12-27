@@ -45,6 +45,7 @@ globalThis.Store = (() => {
     const days = ids.map(indexOf).filter(i => i >= 0);
     if (days.length) emit('day', days.length > 1 ? null : days[0], remote);
     if (ids.includes('goals')) emit('goals', null, remote);
+    if (ids.includes('year')) emit('year', null, remote);
     if (ids.some(id => id.startsWith('list-'))) emit('lists', null, remote);
   }
   // Runs fn, which touches one document, and says whether what the user sees changed.
@@ -339,6 +340,9 @@ globalThis.Store = (() => {
   /* ---------- goals and lists ---------- */
   const goals = () => doc('goals').done ?? NONE;
   const setGoal = (n, on) => patch('goals', { done: { [n]: !!on } });
+  // The year calendar: only what was added or changed on the page, by event id.
+  const yearEdits = () => doc('year').ev ?? NONE;
+  const setEvent = (id, p) => { id ??= 'n' + newId(stamp()); patch('year', { ev: { [id]: p } }); return id; };
   let clock = 0;
   const stamp = () => clock = Math.max(Date.now(), clock + 1); // always rises, so two quick adds keep their order
   const newId = at => at.toString(36) + Math.random().toString(36).slice(2, 6);
@@ -354,7 +358,7 @@ globalThis.Store = (() => {
 
   return {
     DAYS, SECTIONS, load, indexOf, todayIndex, startIndex, sub, rows, state, has, setDone, setText, setWeight, addRow, skipProblem, addPhoto, setPhoto, setCaption, photo, dropPhoto, score, dayScore, stats, goals, setGoal,
-    lists: allLists, addList, addItem,
+    lists: allLists, addList, addItem, yearEdits, setEvent,
     removeList: id => patch(id, { gone: true }), restoreList: id => patch(id, { gone: false }),
     setItem: (list, id, on) => editItem(list, id, { on: !!on }), removeItem: (list, id) => editItem(list, id, { gone: true }), restoreItem: (list, id) => editItem(list, id, { gone: false }),
     subscribe(fn) { subs.add(fn); return () => subs.delete(fn); },
