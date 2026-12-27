@@ -1,9 +1,9 @@
-/* The year as a linear calendar: a row for each month, weekdays lined up in columns, the plan laid across it. In edit mode, days and events open a form. */
+/* The year as a linear calendar: a row for each month, weekdays lined up in columns, the plan laid across it. In edit mode, days open a form and events can be dragged. */
 window.Year = (() => {
   const COLS = 37, KINDS = { rest: 'Rest', life: 'Life', study: 'Study', exam: 'Exams', research: 'Research', video: 'Videos', sport: 'Football' }, ORDER = Object.keys(KINDS);
   const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
   const date = (d, o) => { const [y, m, n] = d.split('-'); return new Date(y, m - 1, n).toLocaleDateString('en-GB', o); }, LONG = { weekday: 'long', day: 'numeric', month: 'long' };
-  let root, grid, cells = [], bar, form, unsub, events = [], pick = 0, editing = false, open = null, drag = null, touch = false;
+  let root, grid, cells = [], bar, form, unsub, events = [], pick = 0, editing = false, open = null, drag = null, move = null, touch = false, wide = 30, size;
   const hidden = new Set();
 
   /* ---- events: the plan, with what was changed on this page on top ---- */
@@ -12,10 +12,12 @@ window.Year = (() => {
     const all = new Map(YEAR.map(([k, a, b, t]) => [hash(k + a + t), { k, a, b, t }])), first = Store.DAYS[0].d, last = Store.DAYS.at(-1).d;
     for (const { d, c } of Store.DAYS) for (const x of c) { const v = x.match(/^VIDEO (\d+): (.+)/); if (v) all.set('v' + v[1], { k: 'video', a: d, b: d, t: `${v[1]}: ${v[2]}` }); }
     for (const [id, e] of Object.entries(Store.yearEdits())) all.set(id, { ...all.get(id), ...e });
+    if (move) all.set(move.ev.id, { ...all.get(move.ev.id), a: move.a, b: move.b }); // where it would land
     events = [...all].map(([id, e]) => ({ id, ...e })).filter(e => !e.gone && KINDS[e.k] && e.t && e.a <= e.b && e.a <= last && e.b >= first)
       .sort((x, y) => (x.a == x.b) - (y.a == y.b) || (x.k != 'rest' && x.k != 'life') - (y.k != 'rest' && y.k != 'life') || (x.a < y.a ? -1 : x.a > y.a ? 1 : 0));
   }
   const on = i => { const { d } = Store.DAYS[i]; return events.filter(e => !hidden.has(e.k) && e.a <= d && e.b >= d); };
+  const when = (a, b) => { const s = d => date(d, { day: 'numeric', month: 'short' }); return a == b ? s(a) : `${s(a)} to ${s(b)}`; };
   const name = e => (e.k == 'video' && /^\d/.test(e.t) ? 'Video ' : '') + e.t;
 
   // Places a month's events in lanes so that neither bars nor the names beside single days overlap.
@@ -27,18 +29,20 @@ window.Year = (() => {
   function month(key, first, count) {
     const [y, m] = key.split('-'), off = (new Date(y, m - 1, 1).getDay() + 6) % 7 - 1, col = d => off + +d.slice(8); // Monday is column 0
     const start = Store.DAYS[first].d, last = Store.DAYS[first + count - 1].d, items = events.filter(e => !hidden.has(e.k) && e.a <= last && e.b >= start).map(e => {
-      const a = col(e.a < start ? start : e.a), b = col(e.b > last ? last : e.b), one = e.a == e.b, w = Math.min(6, Math.ceil((22 + e.t.length * 6.4) / 30)), flip = one && a + w > COLS; // a name takes the room it needs, up to six days
+      const a = col(e.a < start ? start : e.a), b = col(e.b > last ? last : e.b), one = e.a == e.b, w = Math.min(6, Math.ceil((27 + e.t.length * 6.4) / wide)), flip = one && a + w > COLS; // a name takes the room it needs, up to six days
       return { ...e, one, flip, from: flip ? a - w + 1 : a, to: one && !flip ? a + w - 1 : b, l: e.a < start, r: e.b > last };
     });
     const n = lanes(items);
     let h = `<div class="yr-m" style="--n:${n}"><b class="yr-n">${date(key + '-01', { month: 'short' }).slice(0, 3)}${y == '2027' ? '' : ` <small>${y}</small>`}</b>`;
     for (let c = 0; c < COLS; c++) if (c % 7 > 4) h += `<i class="yr-we" style="grid-column:${c + 2}"></i>`;
     for (let i = first; i < first + count; i++) { const c = col(Store.DAYS[i].d); h += `<button class="yr-d" data-i="${i}" data-c="${c}" tabindex="-1" style="grid-column:${c + 2}"><span>${+Store.DAYS[i].d.slice(8)}</span></button>`; }
-    for (const e of items) h += `<span class="yr-e k-${e.k}${e.one ? ' one' : ''}${e.flip ? ' flip' : ''}${e.l ? ' l' : ''}${e.r ? ' r' : ''}" data-e="${esc(e.id)}" aria-hidden="true" style="--k:${e.to - e.from + 1};grid-row:${e.lane + 2};grid-column:${e.from + 2}/${e.to + 3}"><span>${e.one || e.to > e.from ? esc(e.t) : ''}</span></span>`;
+    for (const e of items) h += `<span class="yr-e k-${e.k}${e.one ? ' one' : ''}${e.flip ? ' flip' : ''}${e.l ? ' l' : ''}${e.r ? ' r' : ''}${move?.ev.id == e.id ? ' held' : ''}" data-e="${esc(e.id)}" aria-hidden="true" style="--k:${e.to - e.from + 1};grid-row:${e.lane + 2};grid-column:${e.from + 2}/${e.to + 3}"><span>${e.one || e.to > e.from ? esc(e.t) : ''}</span></span>`;
     return h + '</div>';
   }
+  // How wide a day is on this screen: names then take fewer days, so months need fewer lanes.
+  const measure = () => (grid.clientWidth - parseFloat(getComputedStyle(root.firstElementChild).getPropertyValue('--name'))) / COLS;
   function draw() {
-    gather();
+    gather(); wide = measure();
     const months = new Map(), held = grid.contains(document.activeElement);
     Store.DAYS.forEach(({ d }, i) => { const m = months.get(d.slice(0, 7)); m ? m[1]++ : months.set(d.slice(0, 7), [i, 1]); });
     grid.innerHTML = `<div class="yr-m yr-h" aria-hidden="true"><b class="yr-n"></b>${Array.from({ length: COLS }, (_, c) => `<span${c % 7 > 4 ? ' class="we"' : ''}>${'MTWTFSS'[c % 7]}</span>`).join('')}</div>` + [...months].map(([key, [first, count]]) => month(key, first, count)).join('');
@@ -55,6 +59,7 @@ window.Year = (() => {
         <fieldset><legend>Kind</legend>${ORDER.map(k => `<label class="k-${k}"><input type="radio" name="yf-k" value="${k}"><span>${KINDS[k]}</span></label>`).join('')}</fieldset>
         <div class="yr-two"><div><label for="yf-a">First day</label><input id="yf-a" type="date" required></div><div><label for="yf-b">Last day</label><input id="yf-b" type="date" required></div></div>
         <div class="yr-do"><button type="button" class="quiet" data-do="del">Delete</button><button type="button" class="pill ghost" data-do="no">Cancel</button><button class="pill">Save</button></div></form></dialog></div>`;
+    size = new ResizeObserver(() => { if (Math.abs(measure() - wide) > .5 && !drag && !move) draw(); });
     grid = el.querySelector('.yr-g'); bar = el.querySelector('.yr-bar'); form = el.querySelector('dialog');
     const cell = e => e.target.closest('.yr-d')?.dataset.i, item = e => editing && events.find(x => x.id == e.target.closest('[data-e]')?.dataset.e);
     el.querySelector('.yr-k').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; const { k } = b.dataset; hidden.delete(k) || hidden.add(k); b.setAttribute('aria-pressed', !hidden.has(k)); draw(); });
@@ -63,11 +68,34 @@ window.Year = (() => {
     /* ---- the grid: open a day, or in edit mode sweep across days to add and press an event to change it ---- */
     const mark = () => cells.forEach((c, i) => c.classList.toggle('sweep', !!drag && i >= Math.min(drag.a, drag.b) && i <= Math.max(drag.a, drag.b)));
     grid.addEventListener('pointerdown', e => { touch = e.pointerType != 'mouse'; if (editing && !touch && !e.button && cell(e)) { drag = { a: +cell(e), b: +cell(e) }; mark(); } });
+    // Dragging an event: its middle moves it, its ends change the first or last day. A press that goes nowhere opens the form.
+    const day = e => { const c = document.elementsFromPoint(e.clientX, e.clientY).find(x => x.matches('.yr-d')); return c && +c.dataset.i; };
+    grid.addEventListener('pointerdown', e => {
+      const ev = item(e), box = e.target.closest('[data-e]'), i = day(e); if (!ev || e.button || move) return;
+      const { left, right, width } = box.getBoundingClientRect(), near = Math.min(9, width / 4), is = c => box.classList.contains(c);
+      const end = is('one') ? '' : !is('l') && e.clientX - left < near ? 'a' : !is('r') && right - e.clientX < near ? 'b' : '';
+      e.preventDefault(); grid.setPointerCapture(e.pointerId); move = { ev, end, from: is('one') ? Store.indexOf(ev.a) : i ?? Store.indexOf(ev.a), a: ev.a, b: ev.b, id: e.pointerId, x: e.clientX, y: e.clientY, far: false };
+    });
+    grid.addEventListener('pointermove', e => {
+      if (move?.id != e.pointerId) return; move.far ||= Math.hypot(e.clientX - move.x, e.clientY - move.y) > 5; // a shaky press is still a press
+      const i = day(e); if (!move.far || i == null) return;
+      const D = Store.DAYS, { ev, end, from } = move, at = Store.indexOf, clip = (v, lo, hi) => Math.max(lo, Math.min(hi, v)), x = at(ev.a), y = at(ev.b), by = clip(i - from, -x, D.length - 1 - y);
+      const a = D[end == 'b' ? x : end ? clip(x + i - from, 0, y) : x + by].d, b = D[end == 'a' ? y : end ? clip(y + i - from, x, D.length - 1) : y + by].d;
+      if (a == move.a && b == move.b) return;
+      move.a = a; move.b = b; draw(); const [h, p] = bar.firstElementChild.children; h.textContent = name(ev); p.textContent = when(a, b);
+    });
+    const drop = keep => {
+      if (!move) return; const { ev, a, b } = move, moved = a != ev.a || b != ev.b; move = null;
+      if (!keep || !moved) { draw(); return keep && edit(ev); }
+      Store.setEvent(ev.id, { a, b }); App.toast(`${name(ev)}: ${when(a, b)}`, () => Store.setEvent(ev.id, { a: ev.a, b: ev.b }));
+    };
+    grid.addEventListener('pointerup', e => { if (move?.id == e.pointerId) drop(true); });
+    grid.addEventListener('pointercancel', () => drop(false));
+    addEventListener('keydown', e => { if (e.key == 'Escape') drop(false); });
     grid.addEventListener('pointerover', e => { if (e.pointerType != 'mouse' || !cell(e)) return; choose(+cell(e)); if (drag) { drag.b = pick; mark(); } });
     addEventListener('pointerup', () => { if (!drag) return; const { a, b } = drag; drag = null; mark(); if (a != b) edit(null, Math.min(a, b), Math.max(a, b)); }); // a press on one day arrives as a click
     grid.addEventListener('focusin', e => { if (cell(e)) choose(+cell(e)); });
     grid.addEventListener('click', e => {
-      const ev = item(e); if (ev) return edit(ev);
       if (!cell(e) || form.open) return; choose(+cell(e));
       if (touch && e.detail) return; // a finger picks first, the button below acts
       editing ? edit(null, pick, pick) : App.open(pick, 0);
@@ -126,8 +154,9 @@ window.Year = (() => {
     mount,
     show() {
       pick = Store.startIndex(); draw(); unsub = Store.subscribe(e => { if (e.kind == 'day') refresh(); else if (e.kind == 'year') draw(); });
+      size.observe(grid);
       const box = root.querySelector('.yr-box'), c = cells[pick]; box.scrollLeft = c.offsetLeft - box.clientWidth / 2; // on a phone, bring today into view
     },
-    hide() { unsub?.(); unsub = null; drag = null; if (form.open) form.close(); }
+    hide() { size.disconnect(); unsub?.(); unsub = null; drag = move = null; if (form.open) form.close(); }
   };
 })();
