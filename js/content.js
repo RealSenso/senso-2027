@@ -53,3 +53,30 @@ const GOALS = [
   ["F", "Reach a 1,500 rating in chess."],
   ["F", "Explore 20 new places in Bangalore."]
 ];
+/* The year page: [kind, first day, last day, label]. Kinds: study, exam, research, sport. Videos and the first talk come from days.json by themselves. */
+const YEAR = [
+  ["study", "2027-01-04", "2027-02-21", "Spring courses: NLP, DSA, PRNN, DLCV"],
+  ["exam", "2027-02-22", "2027-02-28", "Midterm papers"],
+  ["study", "2027-03-01", "2027-04-11", "Spring courses: NLP, DSA, PRNN, DLCV"],
+  ["exam", "2027-04-12", "2027-05-02", "Finals papers"],
+  ["study", "2027-08-09", "2027-11-21", "Autumn courses"],
+  ["exam", "2027-11-22", "2027-12-05", "Autumn exams"],
+  ["study", "2027-01-15", "2027-04-09", "DLCV project"],
+  ["study", "2027-01-18", "2027-02-03", "NLP A1"],
+  ["study", "2027-02-08", "2027-02-17", "NLP A2"],
+  ["study", "2027-03-01", "2027-03-24", "NLP A3"],
+  ["study", "2027-03-29", "2027-04-07", "NLP A4"],
+  ["study", "2027-03-04", "2027-03-18", "PRNN A1"],
+  ["study", "2027-03-25", "2027-04-01", "PRNN A2"],
+  ["research", "2027-01-07", "2027-01-07", "Talk 2"],
+  ["research", "2027-01-14", "2027-01-14", "Talk 3"],
+  ["research", "2027-01-21", "2027-01-21", "Talk 4"],
+  ["research", "2027-01-28", "2027-01-28", "Talk 5"],
+  ["research", "2027-02-04", "2027-02-04", "Talk 6"],
+  ["research", "2027-02-11", "2027-02-11", "Talk 7"],
+  ["research", "2027-02-18", "2027-02-18", "Talk 8"],
+  ["research", "2027-05-14", "2027-05-14", "Paper submitted"],
+  ["research", "2027-05-25", "2027-07-29", "Read a paper every Tuesday and Thursday"],
+  ["research", "2027-09-24", "2027-09-24", "Paper decision"],
+  ["sport", "2027-09-18", "2027-09-18", "IISc team trial"]
+];
