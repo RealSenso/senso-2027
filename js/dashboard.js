@@ -6,7 +6,7 @@ window.Dashboard = (() => {
   const cx = Math.cos(SPIN * RAD), cy = -Math.sin(SPIN * RAD); // "sideways on screen" in the plates' own plane
   const side = i => i % 2 ? -1 : 1, sheet = i => i > 0 && i <= COUNT;
   const arr = () => new Float32Array(N);
-  const apart = arr(), vel = arr(), goal = arr(), out = arr(), lift = arr(), z = arr(), X = arr(), Y = arr(), R = arr(), want = arr(), drawn = arr();
+  const apart = arr(), vel = arr(), slide = arr(), slideV = arr(), goal = arr(), out = arr(), lift = arr(), z = arr(), X = arr(), Y = arr(), R = arr(), want = arr(), drawn = arr();
   const pins = Array.from({ length: N }, () => ({ x: 0, y: 0 })), ends = Array.from({ length: N }, () => ({ x: 0, y: 0 })); // callout end and sheet end of each line
   let root, hero, stage, cam, plates, shades, canvases, calls, wires, counts, seen, unsub, days;
   let range = 30, empty = true, wide = true, W = 0, H = 0, ph = 0, pw = 0, gap = 0, slip = 0;
@@ -76,14 +76,15 @@ window.Dashboard = (() => {
     const s = Store.stats(range), rangeButtons = hero.querySelectorAll('[data-r]');
     empty = !Store.DAYS.some((_, i) => Store.has(i)); hero.classList.toggle('db-empty', empty);
     rangeButtons.forEach(b => b.setAttribute('aria-pressed', b.dataset.r == range));
-    let D = 0, T = 0, sum = 0, planned = 0;
+    let D = 0, T = 0; const shares = Object.values(s.sections).filter(x => x.total).map(x => x.done / x.total), mean = shares.reduce((a, b) => a + b, 0) / (shares.length || 1);
     Store.SECTIONS.forEach(({ k }, i) => {
-      const { done, total, series } = s.sections[k], p = total ? done / total : empty ? 0 : 1, b = calls[i]; // nothing planned leaves nothing to do, so that sheet stays in
-      D += done; T += total; if (total) { sum += p; planned++; } goal[i + 1] = 1 - p; want[i + 1] = p; counts[i + 1].to = pct(p); counts[i + 1].dash = !total && !empty;
+      const { done, total, series } = s.sections[k], p = total ? done / total : mean, b = calls[i]; // a sheet with nothing planned keeps to the middle of the others
+      D += done; T += total; goal[i + 1] = .6 * (1 - p) + .4 * (1 - mean); // a finished sheet still shows its edge until the whole book is in
+      want[i + 1] = p; counts[i + 1].to = pct(p); counts[i + 1].dash = !total && !empty;
       b.querySelector('.db-of').textContent = total ? `${done} of ${total} done` : empty ? 'not started' : 'nothing added yet';
       const v = b.querySelector('svg'); v.setAttribute('viewBox', '0 0 100 24'); v.firstChild.setAttribute('d', bars(series));
     });
-    goal[0] = goal[N - 1] = 1 - sum / (planned || 1); counts[0].to = pct(s.overall);
+    goal[0] = goal[N - 1] = 1 - mean; counts[0].to = pct(s.overall);
     const [a, b] = hero.querySelector('.db-head').children; b.textContent = empty ? 'pieces' : 'in place'; if (empty) a.textContent = 'All in'; for (let i = 0; i <= COUNT; i++) counts[i].shown = -1;
     hero.querySelector('.db-foot p').textContent = empty ? 'Nothing is ticked yet. Every task you tick brings the book together.' : `${D} of ${T} tasks done ${SPAN[range]}. ${T && D == T ? 'Every sheet is in and the book is closed.' : 'The sheets furthest out have the most left.'}`;
     band(); App.wake();
@@ -141,16 +142,17 @@ window.Dashboard = (() => {
     const breath = calm ? 0 : Math.sin(c.t * .85), a = (SPIN + spin + (calm ? 0 : c.lx * 15 + Math.sin(c.t * .37) * .9)), t = TILT + tip - (calm ? 0 : c.ly * 8);
     const zoom = 1.24 - .24 * Math.min(1.1, apart[0]); // the closer it is to a book, the nearer it comes
     cam.style.transform = `scale3d(${zoom},${zoom},${zoom}) rotateX(${t.toFixed(2)}deg) rotateZ(${a.toFixed(2)}deg)`;
+    // the gaps between sheets are all alike and follow the whole book; how far a sheet sticks out follows its own section
     for (let i = 0; i < N; i++) {
-      if (calm) { apart[i] = goal[i]; vel[i] = 0; }
-      else if (age > .45 + i * .045) { vel[i] += ((goal[i] - apart[i]) * 46 - vel[i] * 9.5) * dt; apart[i] += vel[i] * dt; }
+      if (calm) { apart[i] = goal[0]; slide[i] = goal[i]; vel[i] = slideV[i] = 0; }
+      else if (age > .45 + i * .045) { vel[i] += ((goal[0] - apart[i]) * 46 - vel[i] * 9.5) * dt; apart[i] += vel[i] * dt; slideV[i] += ((goal[i] - slide[i]) * 46 - slideV[i] * 9.5) * dt; slide[i] += slideV[i] * dt; }
       out[i] += ((i == hover ? 1 : 0) - out[i]) * e8; lift[i] += ((hover < 0 || i == hover ? 0 : i < hover ? 26 : -10) - lift[i]) * e8;
     }
     z[N - 1] = 0; for (let i = COUNT; i >= 0; i--) z[i] = z[i + 1] + (i % COUNT ? 3.2 : 7) + gap * Math.max(0, apart[i]) * (1 + breath * .014);
     const mid = z[0] / 2;
     for (let i = 0; i < N; i++) {
-      const s = sheet(i) ? side(i) * (slip * apart[i] + out[i] * (30 + 46 * (1 - apart[i]))) : 0;
-      X[i] = s * cx; Y[i] = s * cy; R[i] = sheet(i) ? side(i) * apart[i] * (2 + i % 3 * 1.6) : 0;
+      const s = sheet(i) ? side(i) * (slip * slide[i] + out[i] * (30 + 46 * (1 - slide[i]))) : 0;
+      X[i] = s * cx; Y[i] = s * cy; R[i] = sheet(i) ? side(i) * slide[i] * (2 + i % 3 * 1.6) : 0;
       plates[i].style.transform = `translate3d(${X[i].toFixed(2)}px,${Y[i].toFixed(2)}px,${(z[i] - mid + lift[i]).toFixed(2)}px) rotateZ(${R[i].toFixed(2)}deg)`;
       if (!i) continue;
       const g = z[i - 1] + lift[i - 1] - z[i] - lift[i], sh = shades[i].style;
@@ -162,18 +164,29 @@ window.Dashboard = (() => {
 
   // same maths as the CSS transforms, so following the sheets costs no layout reads
   function wire(a, t, mid, zoom) {
-    const ca = Math.cos(a), sa = Math.sin(a), ct = Math.cos(t), st = Math.sin(t);
+    const ca = Math.cos(a), sa = Math.sin(a), ct = Math.cos(t), st = Math.sin(t), eyeY = DEPTH * st / zoom, eyeZ = DEPTH * ct / zoom;
+    // is this point of sheet i behind a plate above it? Follow the line of sight up to each plate's height and look whether it lands on the plate
+    const hidden = (i, x, y, h) => {
+      for (let j = 0; j < i; j++) {
+        const f = (z[j] - mid + lift[j] - h) / (eyeZ - h), dx = x - x * f - (X[j] * ca - Y[j] * sa), dy = y + (eyeY - y) * f - (X[j] * sa + Y[j] * ca), b = a + R[j] * RAD, c = Math.cos(b), n = Math.sin(b);
+        if (Math.abs(dx * c + dy * n) < pw / 2 && Math.abs(dy * c - dx * n) < ph / 2) return true;
+      }
+      return false;
+    };
     for (let first = 1; first < 3; first++) {
       const s = side(first); let above = -1e9, edge = -1e9;
       for (let i = first; i <= COUNT; i += 2) {
-        const b = a + R[i] * RAD, cx0 = X[i] * ca - Y[i] * sa, cy0 = X[i] * sa + Y[i] * ca, h = z[i] - mid + lift[i], q = ends[i];
-        // the pin sits on the outer edge, sliding toward the viewer until it is below the pin above it: that is what keeps the lines apart
-        for (let turn = .42; turn < 1.5; turn += .03) {
+        const b = a + R[i] * RAD, cx0 = X[i] * ca - Y[i] * sa, cy0 = X[i] * sa + Y[i] * ca, h = z[i] - mid + lift[i], q = ends[i]; let ex = 0, ey = 0, spare = false;
+        // the pin sits on the outer edge, sliding toward the viewer until it is in plain sight and below the pin above it: that is what keeps the lines apart
+        for (let turn = .42; turn < 1.9; turn += .03) {
           const c = b - s * turn, reach = Math.min(pw / 2 / Math.abs(Math.cos(c)), ph / 2 / Math.abs(Math.sin(c))) - 4;
-          const y = cy0 + reach * Math.sin(turn), k = zoom * DEPTH / (DEPTH - (y * st + h * ct) * zoom);
-          q.x = W / 2 + (cx0 + s * reach * Math.cos(turn)) * k; q.y = H / 2 + (y * ct - h * st) * k;
-          if (q.y > above + 8) break;
+          const x = cx0 + s * reach * Math.cos(turn), y = cy0 + reach * Math.sin(turn), k = zoom * DEPTH / (DEPTH - (y * st + h * ct) * zoom);
+          q.x = W / 2 + x * k; q.y = H / 2 + (y * ct - h * st) * k;
+          if (q.y <= above + 8) continue;
+          if (!hidden(i, x, y, h)) { spare = false; break; }
+          if (!spare) { ex = q.x; ey = q.y; spare = true; }
         }
+        if (spare) { q.x = ex; q.y = ey; } // out of sight altogether, as in the closed book: the first spot on the edge will do
         above = q.y; edge = Math.max(edge, q.x * s);
       }
       for (let i = first; i <= COUNT; i += 2) {
@@ -197,7 +210,7 @@ window.Dashboard = (() => {
     mount, frame,
     show() {
       age = 0; hover = -1; drag = null; spin = spinV = tip = rest = 0; heroOn = true; bandOn = false;
-      apart.fill(0); vel.fill(0); out.fill(0); lift.fill(0); drawn.fill(-1); for (const n of counts) { n.v = 0; n.shown = -1; }
+      apart.fill(0); vel.fill(0); slide.fill(0); slideV.fill(0); out.fill(0); lift.fill(0); drawn.fill(-1); for (const n of counts) { n.v = 0; n.shown = -1; }
       root.querySelector('.db-band').classList.remove('db-on'); refresh(); layout();
       seen.observe(hero); seen.observe(days.parentNode); seen.size.observe(hero);
       unsub = Store.subscribe(e => { if (e.kind == 'day' || e.kind == 'goals') refresh(); });

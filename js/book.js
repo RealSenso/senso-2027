@@ -16,7 +16,7 @@ window.Book = (() => {
   const PEN = svg('20 20', '<path d="M4 16l.8-3.4L13.2 4.2l2.6 2.6L7.4 15.2z"/>'), BIN = svg('20 20', '<path d="M5.5 5.5l9 9M14.5 5.5l-9 9"/>');
   const TOOLS = `<span class="tools"><button class="pen">${PEN}</button><button class="bin">${BIN}</button></span>`;
   const POLA = `<figure class="pola" hidden><div class="shot"><img hidden><button class="snap" aria-label="Add a photo">+</button><button class="trim">Crop</button><button class="drop" aria-label="Remove this photo">Remove</button></div><figcaption><i></i><i></i><i></i><div class="cap" contenteditable="plaintext-only" role="textbox" aria-multiline="true" aria-label="Lines under the photo" data-ph="Write a few lines"></div></figcaption></figure>`;
-  const SPREAD = `<article class="sp" hidden><div class="pl"><canvas></canvas><div class="call"><small></small><p></p>${svg('120 104', '<path/><circle r="3.4"/>')}</div><div class="panel">${svg('268 150', `<path d="${PANEL}"/>`)}<small></small><b></b></div>${svg('1 1', `<path d="${rays(28, 0, 62, 96)}"/>`, 'burst')}<button class="plus" aria-label="Add a photo">+</button>${POLA.repeat(3)}</div>
+  const SPREAD = `<article class="sp" hidden><div class="pl"><canvas></canvas><div class="call"><small></small><p></p>${svg('120 104', '<path pathLength="1"/>' + '<circle r="0"/>'.repeat(3))}</div><div class="panel">${svg('268 150', `<path d="${PANEL}"/>`)}<small></small><b></b></div>${svg('1 1', `<path d="${rays(28, 0, 62, 96)}"/>`, 'burst')}<button class="plus" aria-label="Add a photo">+</button>${POLA.repeat(3)}</div>
     <div class="pr"><canvas></canvas><div class="text"><p class="meta"><span></span><span></span></p><h1 tabindex="-1"></h1><p class="sub"></p><div class="list"></div></div></div></article>`;
   const COVER = `<button class="front" aria-label="Senso 2027. Open the book"><span class="foil"></span><span class="foil"></span><span class="title"><svg viewBox="0 0 200 112" aria-hidden="true"><defs><linearGradient id="bk-foil" x2="1" y2=".6"><stop stop-color="#b98c35"/><stop offset=".4" stop-color="#f3da94"/><stop offset=".7" stop-color="#c3943c"/><stop offset="1" stop-color="#ecce80"/></linearGradient></defs><path d="M64 76a36 36 0 0 1 72 0z" fill="url(#bk-foil)"/><path d="${Array.from({ length: 13 }, (_, i) => { const a = PI * (1 + (i + .5) / 13), b = i % 2 ? 60 : 68; return `M${100 + cos(a) * 45} ${76 + sin(a) * 45}L${100 + cos(a) * b} ${76 + sin(a) * b}`; }).join('')}M14 82H186M38 90H92M100 90H168M60 98H140M80 106H122" stroke="url(#bk-foil)" stroke-width="2.6" stroke-linecap="round" fill="none"/></svg><span>Senso</span><i>2027</i><small>A year in 365 days</small></span></button><div class="in"></div>`;
 
@@ -82,7 +82,7 @@ window.Book = (() => {
     s.next[0].textContent = next ? 'Next' : full ? 'Finished' : 'Yours to fill'; s.next[1].textContent = next || (full ? 'Nothing left here.' : 'Write the first line.');
     if (end) s.list.querySelectorAll('.line').forEach((e, i) => { e.lastChild.textContent = all[i].total ? `${all[i].done} of ${all[i].total}` : 'blank'; });
     else syncRows(s.list, s);
-    polaroids(s, quiet); more(s); leader(s);
+    polaroids(s, quiet); more(s);
     if (App.calm) s.p = s.to;
     dirty = true; awake = 14;
     return was < 1 && full;
@@ -108,8 +108,8 @@ window.Book = (() => {
     const wait = adding.has(s.day + key(s.page));
     s.plus.hidden = s.polas.every(p => !p.el.hidden); s.plus.disabled = wait;
     s.plus.textContent = wait ? '…' : '+'; s.plus.setAttribute('aria-label', wait ? 'Adding the photo' : s.polas.some(p => !p.el.hidden) ? 'Add another photo' : 'Add a photo');
-    if (!moved) return;
-    s.el.classList.toggle('shift', !quiet && !App.calm); place(s); // the others slide over to make room
+    if (!moved) return leader(s, quiet);
+    s.el.classList.toggle('shift', !quiet && !App.calm); place(s); leader(s, quiet); // the others slide over to make room
     if (!quiet) for (const p of come) puff(p, true);
   }
   // On one page, or a short book, they sit under the list, where there is room to write. Elsewhere each lands in a spot
@@ -122,11 +122,12 @@ window.Book = (() => {
       const st = p.el.style, luck = m => { const x = sin((s.day * 10 + s.page + 2) * m * (i + 1)) * 1e4; return x - Math.floor(x); };
       const deg = (luck(12.9898) - .5) * (n < 2 ? 14 : 10), a = abs(deg) * PI / 180;
       p.el.dataset.lines = lines; st.setProperty('--tilt', (listed ? deg / 2 : deg).toFixed(2) + 'deg');
-      if (listed) { st.left = st.top = st.width = ''; return; }
+      if (listed) { st.left = st.top = st.width = ''; p.at = null; return; }
       const bw = (pw * cos(a) + ph * sin(a)) / 2, bh = (ph * cos(a) + pw * sin(a)) / 2, row = n > 2 && i ? (H - 138) / 2 : 0;
       const top = 126 + (i > 1 ? row : 0) + bh, y = mix(top, max(top, (n > 1 && !i ? H - 154 : row ? 126 + row * i : H - 12) - bh), luck(78.233)), foot = H - y - bh;
       const from = n > 1 ? i ? W / 2 + 4 : 14 : foot > 150 ? 14 : foot > 100 ? 106 : foot > 42 ? 208 : 256, to = (n > 1 && !i ? W / 2 - 4 : W - 12) - bw; // alone, it dodges the score card's steps
-      st.width = pw + 'px'; st.left = mix(min(from + bw, to), to, luck(37.719)) - pw / 2 + 'px'; st.top = y - ph / 2 + 'px';
+      const x = mix(min(from + bw, to), to, luck(37.719)); p.at = [x, y, pw, ph, deg * PI / 180];
+      st.width = pw + 'px'; st.left = x - pw / 2 + 'px'; st.top = y - ph / 2 + 'px';
     });
   }
   // Draws a photo cropped to the middle, as object-fit: cover does.
@@ -190,19 +191,36 @@ window.Book = (() => {
   }
   const more = s => s.list.classList.toggle('more', s.list.scrollHeight - s.list.clientHeight - s.list.scrollTop > 6);
 
-  // The thin line from the next task into the picture: to the sun when it is low, else to the hills.
-  function leader(s) {
+  // A thin line from the words at the top to each photo on the left page. No photo, no line.
+  function leader(s, quiet = true) {
     if (!W) return;
-    const { sun: [x, y, r] = [.27, .3, .06], night } = pal(s.page), c = s.next[0].parentNode, p = s.next[1], low = y > .35;
-    c.style.width = night && !low && !one ? x * W * 2 - r * H - c.offsetLeft - 12 + 'px' : ''; // pale words must not run over the moon
+    const { sun: [x, y, r] = [.27, .3, .06], night } = pal(s.page), c = s.next[0].parentNode;
+    c.style.width = night && y <= .35 && !one ? x * W * 2 - r * H - c.offsetLeft - 12 + 'px' : ''; // pale words must not run over the moon
     c.style.visibility = one && c.offsetTop + c.offsetHeight > LH - s.big.parentNode.offsetHeight + 6 ? 'hidden' : ''; // no room above the score when the window is short
     s.tall = max(.5, (c.offsetTop + c.offsetHeight + 20) / (W * .72)); // the shading reaches as far down as the words do
-    let ax = 3.5, ay = c.offsetHeight + 8, bx, by, d;
-    if (one) { ax = p.offsetLeft + p.offsetWidth + 8; ay = p.offsetTop + p.offsetHeight / 2; bx = max(ax + 40, W * .74 - c.offsetLeft); by = LH * .62 - c.offsetTop; d = `H${(ax + 16).toFixed(1)}`; }
-    else { bx = (low ? x * W * 2 - r * H * .8 - 7 : ax + W * .14 + c.offsetLeft) - c.offsetLeft; by = (low ? y * H - r * H * .7 : H * .63) - c.offsetTop; d = `V${max(ay + 16, by - bx + ax).toFixed(1)}`; }
-    s.lead.parentNode.style.visibility = c.style.visibility || (!one && by < ay ? 'hidden' : ''); // in a short book the line would cross the words
-    s.lead.setAttribute('d', `M${ax} ${ay}${d}L${bx.toFixed(1)} ${by.toFixed(1)}`);
-    s.tip.setAttribute('cx', bx); s.tip.setAttribute('cy', by);
+    const up = s.polas.filter(p => !p.el.hidden && p.at), ax = 3.5, ay = c.offsetHeight + 8, ox = c.offsetLeft, oy = c.offsetTop, p = s.next[1], ex = p.offsetLeft + p.offsetWidth + 8, ey = p.offsetTop + p.offsetHeight / 2;
+    const under = (x, y) => up.some(({ at: [X, Y, w, h, a] }) => { const u = x + ox - X, v = y + oy - Y; return abs(u * cos(a) + v * sin(a)) < w / 2 && abs(v * cos(a) - u * sin(a)) < h / 2; });
+    const ways = up.filter(p => !p.img.hidden).flatMap(({ at: [X, Y, w, h, a] }) => {
+      let best = null, least = Infinity;
+      for (const [i, j] of [[0, -.5], [-.3, -.5], [.3, -.5], [-.5, -.2], [.5, -.2]]) { // spots along its top and sides, just off the edge
+        const u = i * w + (abs(i) == .5 ? i * 12 : 0), v = j * h - (j == -.5 ? 6 : 0), x = X + u * cos(a) - v * sin(a) - ox, y = Y + u * sin(a) + v * cos(a) - oy;
+        if (y < ay + 6) continue; // beside the words, the line would cross them
+        const k = min(y, max(ay + 14, y - abs(x - ax)));
+        for (const [x0, y0, x1, y1] of [[ax, ay, ax, k], [ex, ey, ex + 14, ey]]) { // down from the words, or out from their end
+          let cost = Math.hypot(x - x1, y - y1) + abs(x1 - x0) + abs(y1 - y0) + (x1 > ax && x < x1 ? 400 : 0);
+          for (let t = 0; t < 1; t += .05) cost += (under(mix(x0, x1, t), mix(y0, y1, t)) + under(mix(x1, x, t), mix(y1, y, t))) * 60; // better around the other photos than behind them
+          if (cost < least) { least = cost; best = [x, y, `M${x0} ${y0}L${x1.toFixed(1)} ${y1.toFixed(1)}L${x.toFixed(1)} ${y.toFixed(1)}`]; }
+        }
+      }
+      return best ? [best] : [];
+    });
+    s.lead.setAttribute('d', ways.map(w => w[2]).join(''));
+    s.tips.forEach((e, i) => { const [x, y] = ways[i] || [0, 0]; e.setAttribute('cx', x); e.setAttribute('cy', y); e.setAttribute('r', ways[i] ? 3.4 : 0); });
+    if (ways.length > s.led && !quiet && !App.calm) { // drawn once the photo has gathered
+      const how = { duration: 800, delay: 700, fill: 'backwards', easing: 'ease-in-out' };
+      s.lead.animate([{ strokeDasharray: 1, strokeDashoffset: 1 }, { strokeDasharray: 1, strokeDashoffset: 0 }], how); s.tips.forEach(e => e.animate([{ opacity: 0 }, { opacity: 0, offset: .7 }, { opacity: 1 }], how));
+    }
+    s.led = ways.length;
   }
 
   function fill(s, d, p) {
@@ -515,7 +533,7 @@ window.Book = (() => {
     [stage, vol, ground, cover, front, cast, leaf, dots, date, stat, now] = ['.stage', '.vol', '.ground', '.cover', '.front', '.cast', '.leaf', '.dots', '[type=date]', '.stat', '.now'].map($);
     lg = leaf.getContext('2d');
     const half = e => { const cv = e.querySelector('canvas'); return { el: e, cv, g: cv.getContext('2d') }; };
-    sp = [...root.querySelectorAll('.sp')].map(e => { const f = c => e.querySelector(c); return { el: e, L: half(f('.pl')), R: half(f('.pr')), h1: f('h1'), sub: f('.sub'), list: f('.list'), meta: f('.meta').children, small: f('.panel small'), big: f('.panel b'), next: f('.call').children, burst: f('.burst'), lead: f('.call path'), tip: f('.call circle'), plus: f('.plus'), polas: [...e.querySelectorAll('.pola')].map(el => ({ el, img: el.querySelector('img'), snap: el.querySelector('.snap'), drop: el.querySelector('.drop'), trim: el.querySelector('.trim'), cap: el.querySelector('.cap') })), day: 0, page: -1, p: 0, to: 0, tall: .5, still: null }; });
+    sp = [...root.querySelectorAll('.sp')].map(e => { const f = c => e.querySelector(c); return { el: e, L: half(f('.pl')), R: half(f('.pr')), h1: f('h1'), sub: f('.sub'), list: f('.list'), meta: f('.meta').children, small: f('.panel small'), big: f('.panel b'), next: f('.call').children, burst: f('.burst'), lead: f('.call path'), tips: e.querySelectorAll('.call circle'), led: 0, plus: f('.plus'), polas: [...e.querySelectorAll('.pola')].map(el => ({ el, img: el.querySelector('img'), snap: el.querySelector('.snap'), drop: el.querySelector('.drop'), trim: el.querySelector('.trim'), cap: el.querySelector('.cap') })), day: 0, page: -1, p: 0, to: 0, tall: .5, still: null }; });
     [cur, alt] = sp;
     for (let i = 0; i < 2; i++) { const cv = document.createElement('canvas'); txt.push({ cv, g: cv.getContext('2d') }); }
 

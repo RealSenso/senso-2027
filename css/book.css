@@ -42,7 +42,7 @@
 .call small{display:flex;align-items:center;gap:9px;font-size:15px}
 .call small::before{content:"";width:7px;height:7px;background:currentColor}
 .call p{margin:1px 0 0 16px;width:fit-content;font:italic 23px/1.08 var(--serif);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.call svg{position:absolute;left:0;top:0;width:120px;height:104px;fill:none;stroke:currentColor;stroke-width:1.1;overflow:visible}
+.call svg{position:absolute;left:0;top:0;width:120px;height:104px;fill:none;stroke:currentColor;stroke-width:1.3;overflow:visible;filter:drop-shadow(0 0 1.5px var(--v)) drop-shadow(0 0 3px var(--v))}
 .call svg circle{fill:currentColor;stroke:none}
 .panel{position:absolute;left:0;bottom:0;width:268px;height:150px;color:#2a2119}
 .panel svg{position:absolute;inset:0;width:100%;height:100%;fill:var(--paper)}
